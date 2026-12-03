@@ -152,7 +152,8 @@ def compare_json(
     output_file_name: str = 'output.json',
     gold_file_name: str = 'result.json',
     thresholds: dict[str, Any] | None = None,
-    matched_keys: list[str] | None = None
+    matched_keys: list[str] | None = None,
+    ordered_lists: bool | list[str] = False
 ) -> Dict[str, Any]:
     """
     Compare JSON files with hierarchical threshold configuration.
@@ -167,6 +168,11 @@ def compare_json(
             - dict: Nested configuration for nested JSON structures
             When thresholds itself is omitted (None), every field of the gold file is compared
             with the default rule.
+        ordered_lists: Lists are matched element to element regardless of order by default.
+            Pass True to compare every list position by position, or a list of field names
+            (e.g. ['explained_variance_ratio'] or ['pca_results.explained_variance_ratio'])
+            to do so only for those fields. Use it wherever the position carries meaning:
+            per-component, per-fold or per-class arrays, matrices.
 
     Returns:
         dict: {'score': float, 'errors': list[str]}
@@ -195,6 +201,15 @@ def compare_json(
     compare_all_fields = thresholds is None
     if thresholds is None:
         thresholds = {}
+
+    def is_ordered(field_path: str) -> bool:
+        """Whether the list at field_path is compared position by position."""
+        if ordered_lists is True:
+            return True
+        if not ordered_lists:
+            return False
+        base = re.sub(r'\[[^\]]*\]', '', field_path)  # drop list indices and item labels
+        return any(base == name or base.endswith('.' + name) for name in ordered_lists)
 
     # Load JSON files
     try:
@@ -292,6 +307,16 @@ def compare_json(
                     return 0.0, (0.0, f"{field_path}: list length mismatch - expected {len(gold_val)}, got {len(output_val)}")
                 if not gold_val:
                     return 1.0, (1.0, "")  # both lists are empty
+                if is_ordered(field_path):
+                    element_scores = []
+                    element_errors = []
+                    for i, (o, g) in enumerate(zip(output_val, gold_val)):
+                        s, (es, em) = evaluate_field(o, g, None, f"{field_path}[{i}]", quiet=quiet)
+                        element_scores.append(s)
+                        if em:
+                            element_errors.append((es, em))
+                    min_es, combined_msg = truncate_errors(element_errors)
+                    return sum(element_scores) / len(element_scores), (min_es, combined_msg)
                 # Unordered matching: find best match for each gold element
                 element_scores = []
                 element_errors = []
@@ -371,6 +396,16 @@ def compare_json(
                 if len(output_val) != len(gold_val):
                     warn(f"{field_path}: list length mismatch - expected {len(gold_val)}, got {len(output_val)}")
                     return 0.0, (0.0, f"{field_path}: list length mismatch - expected {len(gold_val)}, got {len(output_val)}")
+                if is_ordered(field_path):
+                    element_errors = []
+                    for i, (o, g) in enumerate(zip(output_val, gold_val)):
+                        s, (es, em) = evaluate_field(o, g, threshold, f"{field_path}[{i}]", quiet=quiet)
+                        if s < 1.0:
+                            element_errors.append((es, em))
+                    if not element_errors:
+                        return 1.0, (1.0, "")
+                    min_es, combined_msg = truncate_errors(element_errors)
+                    return 0.0, (min_es, combined_msg)
                 # Unordered matching: find best match for each gold element
                 element_errors = []
                 output_used = [False] * len(output_val)  # Track which output elements have been matched

@@ -109,7 +109,9 @@ class ImageTest:
             
     @classmethod
     def scale_to_percentage(cls, arr):
-        total_sum = np.sum(arr)
+        # Missing values are left out of the total. With a plain sum a single NaN turns
+        # the whole scaled array into NaN, and two all-NaN arrays then compare equal.
+        total_sum = np.nansum(arr)
         return arr / total_sum
 
     @classmethod
@@ -125,6 +127,10 @@ class ImageTest:
             return False, errors
 
         if is_sacle:
+            totals = [np.nansum(hyp_np), np.nansum(ref_np)]
+            if not all(np.isfinite(total) and total != 0 for total in totals):
+                errors.append(f"{subplot_name}Data cannot be compared as proportions because its total is zero or not finite.")
+                return False, errors
             hyp_np_scaled = cls.scale_to_percentage(hyp_np)
             ref_np_scaled = cls.scale_to_percentage(ref_np)
         else:
@@ -136,7 +142,14 @@ class ImageTest:
 
         # Check if arrays are close
         if np.allclose(hyp_np_sorted, ref_np_sorted, atol=tol, equal_nan=True):
-            return True, errors
+            if not is_sacle:
+                return True, errors
+            # Shares of the total are at most 1/size on average, so with many values the
+            # absolute tolerance above exceeds every share and accepts any data at all.
+            # Also require each share to be within 10% of the gold share (with a floor of
+            # tol/size); figures with few values are judged exactly as before.
+            if np.allclose(hyp_np_sorted, ref_np_sorted, rtol=0.1, atol=tol / max(ref_np_sorted.size, 1), equal_nan=True):
+                return True, errors
 
         # If not close, generate detailed error information about distribution differences
         scale_text = " (normalized to percentage)" if is_sacle else ""

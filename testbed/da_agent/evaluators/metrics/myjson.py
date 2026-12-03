@@ -290,6 +290,8 @@ def compare_json(
                 if len(output_val) != len(gold_val):
                     warn(f"{field_path}: list length mismatch - expected {len(gold_val)}, got {len(output_val)}")
                     return 0.0, (0.0, f"{field_path}: list length mismatch - expected {len(gold_val)}, got {len(output_val)}")
+                if not gold_val:
+                    return 1.0, (1.0, "")  # both lists are empty
                 # Unordered matching: find best match for each gold element
                 element_scores = []
                 element_errors = []
@@ -324,6 +326,8 @@ def compare_json(
                 if not isinstance(output_val, dict):
                     warn(f"{field_path}: type mismatch - expected dict, got {type(output_val).__name__}")
                     return 0.0, (0.0, f"{field_path}: type mismatch - expected dict, got {type(output_val).__name__}")
+                if not gold_val:
+                    return 1.0, (1.0, "")  # the gold dict is empty, nothing to check
                 element_scores = []
                 element_errors = []
                 output_keys = list(output_val.keys())
@@ -398,6 +402,8 @@ def compare_json(
                 if not isinstance(output_val, dict):
                     warn(f"{field_path}: type mismatch - expected dict, got {type(output_val).__name__}")
                     return 0.0, (0.0, f"{field_path}: type mismatch - expected dict, got {type(output_val).__name__}")
+                if not gold_val:
+                    return 1.0, (1.0, "")  # the gold dict is empty, nothing to check
                 element_scores = []
                 element_errors = []
                 output_keys = list(output_val.keys())
@@ -863,6 +869,8 @@ def compare_json_normalized(
                 if len(output_val) != len(gold_val):
                     logging.warning(f"{field_path}: list length mismatch - expected {len(gold_val)}, got {len(output_val)}")
                     return 0.0, (1.0, f"{field_path}: list length mismatch - expected {len(gold_val)}, got {len(output_val)}")
+                if not gold_val:
+                    return 1.0, (0.0, "")  # both lists are empty
                 # Unordered matching: find best match for each gold element
                 element_scores = []
                 element_errors = []

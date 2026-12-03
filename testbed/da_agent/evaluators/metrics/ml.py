@@ -25,7 +25,8 @@ def compare_model(
     calculate_columns: Optional[Union[list[str], list[int]]] = None,
     metric: Union[str, Callable] = 'accuracy',
     lower_bound: float = 0.0,
-    upper_bound: float = 1.0
+    upper_bound: float = 1.0,
+    align_duplicates: bool = False
 ) -> Dict[str, Any]:
     """
     Evaluate model performance with flexible table matching.
@@ -40,6 +41,12 @@ def compare_model(
         metric: Metric name (str) or custom function (Callable[[pd.DataFrame, pd.DataFrame], float])
         lower_bound: Lower bound for score normalization
         upper_bound: Upper bound for score normalization
+        align_duplicates: Only used when matched_columns are column names. When several rows share
+            the same matched_columns values, pair the k-th such row of the output with the k-th such
+            row of the gold file instead of joining every output row with every gold row. Use it
+            whenever matched_columns do not identify a row uniquely (e.g. per-sample predictions
+            keyed only by their true label); a plain join would then compare each prediction with
+            the predictions of other samples.
 
     Returns:
         dict: {'score': float, 'errors': list[str]}
@@ -228,14 +235,25 @@ def compare_model(
                     'gold_data': None
                 }
 
+            merge_keys = list(matched_columns)
+            if align_duplicates:
+                # Number the rows that share a key in order of appearance and join on that
+                # number too, so duplicate keys are paired one to one instead of crossed.
+                occurrence = '__occurrence__'
+                result_df = result_df.assign(**{occurrence: result_df.groupby(merge_keys, dropna=False).cumcount()})
+                gold_df = gold_df.assign(**{occurrence: gold_df.groupby(merge_keys, dropna=False).cumcount()})
+                merge_keys = merge_keys + [occurrence]
+
             # Inner join to keep only matched rows
             merged = pd.merge(
                 result_df,
                 gold_df,
-                on=matched_columns,
+                on=merge_keys,
                 how='inner',
                 suffixes=('_result', '_gold')
             )
+            if align_duplicates:
+                merged = merged.drop(columns=[occurrence])
 
             # Check if gold has rows that don't match output
             gold_matched_count = len(gold_df)

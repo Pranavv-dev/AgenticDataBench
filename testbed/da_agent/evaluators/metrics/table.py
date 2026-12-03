@@ -157,12 +157,16 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
                                with {'rate': 5e-5}; the default absolute tolerance of 0.01 would
                                accept any value within one percentage point. Takes precedence over
                                thresholds for the same column.
+            - na_equivalent(dict): column name to a value that may stand in for a missing gold cell,
+                               e.g. {'rate': 0} when a rate with a zero denominator can be reported
+                               either as empty or as 0. Only cells that are empty in the gold file
+                               are affected. Requires key_columns.
     @return:
         dict: {'score': float, 'errors': list[str]}
             - score: the similarity score (0.0 to 1.0)
             - errors: detailed error messages including missing columns
     """
-    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds', 'key_columns', 'abs_thresholds'}, f"Unexpected options: {options.keys()}"
+    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds', 'key_columns', 'abs_thresholds', 'na_equivalent'}, f"Unexpected options: {options.keys()}"
     if isinstance(gold_file_name, List):
         specified_columns = options.get('specified_columns', [[]]*len(gold_file_name))
         # score_rule = options.get('score_rule', ['divide']*len(gold_file_name))
@@ -178,6 +182,9 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
         gold_file_name = [gold_file_name]
     thresholds = options.get('thresholds', {})
     abs_thresholds = options.get('abs_thresholds', {}) or {}
+    na_equivalent = options.get('na_equivalent', {}) or {}
+    if na_equivalent and all(key is None for key in key_columns):
+        raise ValueError("na_equivalent needs key_columns: cells can only be matched to their gold counterparts once records are aligned")
     default_abs_tol = 1e-2  # default absolute tolerance
 
     def resolve_threshold_keys(thresholds_dict, gold_df):
@@ -472,7 +479,7 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
 
         return pre_score, errors, meaning
 
-    def record_aligned_score(pred, gold, specified_columns_=[], key_columns_=[], ignore_order_=True, thresholds_={}):
+    def record_aligned_score(pred, gold, specified_columns_=[], key_columns_=[], ignore_order_=True, thresholds_={}, na_equivalent_={}):
         """
         Compare CSV files record by record (see key_columns in compare_csv).
 
@@ -507,11 +514,20 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
         def tolerance_of(col):
             return get_tolerance_info(gold.columns.get_loc(col), thresholds_)
 
+        unknown_na = [col for col in na_equivalent_ if col not in gold.columns]
+        if unknown_na:
+            raise KeyError(f"na_equivalent columns {unknown_na} are not in the gold file, available columns: {list(gold.columns)}")
+
         def agree_on(col, pos, g_idx, p_idx):
             """Whether gold cells g_idx of `col` agree with cells p_idx of prediction column `pos`."""
             tol, is_rel = tolerance_of(col)
             gold_c, pred_c = gcell(col), pcell(pos)
             agree = _cells_agree(gold_c, g_idx, pred_c, p_idx, tol, is_rel)
+            if col in na_equivalent_:
+                # An empty gold cell also accepts the configured stand-in value.
+                stand_in = np.float64(na_equivalent_[col])
+                agree = agree | ((gold_c.kind[g_idx] == _Cells.MISSING) & pred_c.num_ok[p_idx]
+                                 & _numbers_close(pred_c.num[p_idx], stand_in, tol, is_rel))
             return agree
 
         # ---- 1. Pair gold columns with prediction columns: by name first, by content otherwise.
@@ -838,7 +854,7 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
             resolved_thresholds[col_idx] = ('abs', abs_tol)
 
         if key_columns[i] is not None:
-            pre_score, errors, meaning = record_aligned_score(df1, df2, specified_columns_=specified_columns[i], key_columns_=key_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds)
+            pre_score, errors, meaning = record_aligned_score(df1, df2, specified_columns_=specified_columns[i], key_columns_=key_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds, na_equivalent_=na_equivalent)
         else:
             pre_score, errors, meaning = csv_score(df1, df2, specified_columns_=specified_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds)
         output.append(pre_score)

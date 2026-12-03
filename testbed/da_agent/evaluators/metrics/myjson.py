@@ -160,7 +160,9 @@ def compare_json(
 
     Args:
         output_file_name: Path to the output/predicted JSON file
-        gold_file_name: Path to the gold/expected JSON file
+        gold_file_name: Path to the gold/expected JSON file, or a list of paths when several
+            complete answers are acceptable; the output is scored against each and the best
+            score is kept (answers are never mixed field by field)
         thresholds: Hierarchical threshold configuration defining tolerance rules for each field
             - float: Relative error tolerance (|x'-x|/max(|x|, 1e-12))
             - list[2]: Range [min, max] for allowed values
@@ -198,6 +200,13 @@ def compare_json(
 
     Note: When thresholds is given, fields not specified in it are ignored and not scored.
     """
+    if isinstance(gold_file_name, (list, tuple)):
+        # Several acceptable complete answers: keep the best-scoring one.
+        results = [compare_json(output_file_name, gold, thresholds, matched_keys, ordered_lists) for gold in gold_file_name]
+        return max(results, key=lambda result: result['score']) if results else {
+            'score': 0.0, 'errors': ['No gold file given'], 'meaning': 'No gold file given',
+            'output_data': None, 'gold_data': None}
+
     compare_all_fields = thresholds is None
     if thresholds is None:
         thresholds = {}

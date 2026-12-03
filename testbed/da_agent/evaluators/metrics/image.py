@@ -474,6 +474,16 @@ def compare_image(output_file_name: str, gold_file_name: str, calculate_columns:
 
     numpy_result = ImageTest.test_numpy(result_np=result_npy, gold_np=gold_npy, scale_invariant=scale_invariant)
     numpy_subplot_matches = numpy_result.get('subplot_matches', {'single': False})
+
+    # Subplots for which the gold figure has no extracted data at all (the extractor
+    # returns nothing for some plot kinds). There is nothing to compare for them.
+    gold_data_keys = None
+    try:
+        gold_arrays = np.load(gold_npy, allow_pickle=True).item()
+        if isinstance(gold_arrays, dict):
+            gold_data_keys = set(gold_arrays.keys())
+    except Exception:
+        pass
     errors = numpy_result.get('errors', [])
 
     meaning_parts = []
@@ -497,7 +507,10 @@ def compare_image(output_file_name: str, gold_file_name: str, calculate_columns:
         all_subplot_keys = set(numpy_subplot_matches.keys()) | set(info_subplot_scores.keys())
 
         for subplot_key in all_subplot_keys:
-            numpy_match = numpy_subplot_matches.get(subplot_key, False)
+            numpy_match = numpy_subplot_matches.get(subplot_key)
+            if numpy_match is None:
+                numpy_match = (gold_data_keys is not None and subplot_key.startswith('subplot_')
+                               and subplot_key not in gold_data_keys)
             info_match = info_subplot_scores.get(subplot_key, 0.0) == 1.0
             # Subplot scores 1 only if both match
             combined_subplot_scores[subplot_key] = 1.0 if (numpy_match and info_match) else 0.0

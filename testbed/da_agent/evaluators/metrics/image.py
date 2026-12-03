@@ -67,6 +67,16 @@ class ImageTest:
                 error_detail = f"Result colors {result_fig} (RGB: {result_fig_rgb}) do not match expected colors {gold_fig} (RGB: {gold_fig_rgb})."
                 logging.warning(f"{prefix}color mismatch: {error_detail}")
                 return (0.0, {key: False}, f"{prefix}color mismatch: {error_detail}")
+        elif key == 'color_count':
+            # How many distinct colours the plot uses. Unlike 'color' this accepts any
+            # palette, and still tells apart a plot coloured by category from one drawn
+            # in a single colour.
+            result_n, gold_n = len(set(result.get('color', []))), len(set(gold.get('color', [])))
+            if result_n == gold_n:
+                return (1.0, {key: True}, "")
+            error_detail = f"Result uses {result_n} distinct colors, but expected {gold_n}. The groups shown by color do not match."
+            logging.warning(f"{prefix}color count mismatch: {error_detail}")
+            return (0.0, {key: False}, f"{prefix}color count mismatch: {error_detail}")
         elif key == 'type':
             result_fig, gold_fig = result.get(key, ''), gold.get(key, '')
             if result_fig.lower() == gold_fig.lower():
@@ -105,7 +115,7 @@ class ImageTest:
                 return (0.0, {key: False}, f"{prefix}{error_detail}")
         else:
             raise \
-            ValueError(f'please check your key: {key}, it must in [figsize, type, labels, x_label, y_label, graph_title, legend_title, color, xtick_labels, ytick_lables]')
+            ValueError(f'please check your key: {key}, it must in [figsize, type, labels, x_label, y_label, graph_title, legend_title, color, color_count, xtick_labels, ytick_lables]')
             
     @classmethod
     def scale_to_percentage(cls, arr):
@@ -499,7 +509,9 @@ def compare_image(output_file_name: str, gold_file_name: str, calculate_columns:
     @args:
         output_file_name(str): the pred image file
         gold_file_name(str): the gold image file
-        calculate_columns(list[str]): the figure properties to compare
+        calculate_columns(list[str]): the figure properties to compare. Besides the textual
+            ones, 'color' requires the same palette and 'color_count' only the same number
+            of distinct colours (use it when colour encodes groups and any palette is fine).
         scale_invariant(bool): whether plotted data that equals the gold data up to a constant
             factor is accepted. Keep True for plots where only proportions matter; set False
             when the task fixes the unit of the plotted quantity, so that the absolute values

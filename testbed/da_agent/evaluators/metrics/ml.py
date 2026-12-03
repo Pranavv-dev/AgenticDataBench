@@ -35,7 +35,8 @@ def compare_model(
         output_file_name: Path to the output/predicted CSV file
         gold_file_name: Path to the gold/expected CSV file
         matched_columns: Column names (list[str]) or indices (list[int], 0-based) for row alignment.
-            If None, aligns by row order (requires equal length).
+            Rows are paired by the values of these columns whatever their order; gold rows left
+            without a partner lower the score. If None, aligns by row order (requires equal length).
         calculate_columns: Column names (list[str]) or indices (list[int], 0-based) for metric calculation.
             If None, uses all columns. Multiple columns will be flattened and concatenated.
         metric: Metric name (str) or custom function (Callable[[pd.DataFrame, pd.DataFrame], float])
@@ -187,27 +188,26 @@ def compare_model(
                     'gold_data': None
                 }
 
-            # Check if lengths match for direct alignment
-            if len(result_df) != len(gold_df):
-                logging.warning(f"Row lengths don't match: result has {len(result_df)} rows, gold has {len(gold_df)} rows")
-                errors.append(f"Row count mismatch when using column indices for matching: result file has {len(result_df)} rows but gold file has {len(gold_df)} rows. Files must have the same length when matching by column indices.")
-                return {
-                    'score': 0.0,
-                    'errors': errors,
-                    'meaning': meaning,
-                    'output_data': None,
-                    'gold_data': None
-                }
+            # Pair rows by the values of the matched columns, whatever the row order.
+            # Rows that share a key are paired in order of appearance, and gold rows
+            # left without a partner lower the score through match_ratio (same rule
+            # as for name-based matching). Comparing row i with row i instead would
+            # score only the rows that happen to line up and ignore all the others.
+            def key_tuples(frame):
+                return list(zip(*[frame.iloc[:, idx].tolist() for idx in matched_columns_int]))
 
-            # Extract matched columns by index for comparison
-            result_matched = result_df.iloc[:, matched_columns_int]
-            gold_matched = gold_df.iloc[:, matched_columns_int]
+            gold_positions = {}
+            for pos, key in enumerate(key_tuples(gold_df)):
+                gold_positions.setdefault(key, []).append(pos)
+            consumed = {key: 0 for key in gold_positions}
+            pairs = []  # (gold row, result row)
+            for pos, key in enumerate(key_tuples(result_df)):
+                queue = gold_positions.get(key)
+                if queue is not None and consumed[key] < len(queue):
+                    pairs.append((queue[consumed[key]], pos))
+                    consumed[key] += 1
 
-            # Find matching rows by comparing values
-            comparison = (result_matched.values == gold_matched.values)
-            matched_mask = np.all(comparison, axis=1)
-
-            if not matched_mask.any():
+            if not pairs:
                 logging.warning("No rows matched based on matched_columns")
                 errors.append(f"No rows matched: after comparing the matched columns {matched_columns}, no rows in result file match the corresponding rows in gold file. Check if the matched columns contain the correct values for alignment.")
                 return {
@@ -218,9 +218,15 @@ def compare_model(
                     'gold_data': None
                 }
 
-            # Filter rows that match
-            result_aligned = result_df[matched_mask].reset_index(drop=True)
-            gold_aligned = gold_df[matched_mask].reset_index(drop=True)
+            pairs.sort()
+            gold_aligned = gold_df.iloc[[g for g, _ in pairs]].reset_index(drop=True)
+            result_aligned = result_df.iloc[[r for _, r in pairs]].reset_index(drop=True)
+
+            gold_unmatched_count = len(gold_df) - len(pairs)
+            if gold_unmatched_count > 0:
+                match_ratio = len(pairs) / len(gold_df)
+                logging.warning(f"{gold_unmatched_count} row(s) in gold file have no matching rows in output file based on matched_columns={matched_columns}")
+                errors.append(f"Gold file has {gold_unmatched_count} row(s) that could not be matched to output file based on matched_columns={matched_columns}. These rows are excluded from evaluation, resulting in a match ratio of {match_ratio:.2%} applied as penalty.")
         else:
             # Using column names: align by matched columns using merge
             missing_cols = [col for col in matched_columns if col not in result_df.columns or col not in gold_df.columns]

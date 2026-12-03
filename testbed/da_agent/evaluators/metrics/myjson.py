@@ -943,6 +943,29 @@ def compare_json_normalized(
                 avg = sum(element_scores) / len(element_scores) if element_scores else 0.0
                 max_severity, combined_msg = truncate_errors(element_errors, mode='max')
                 return avg, (max_severity, combined_msg)
+            elif isinstance(gold_val, dict):
+                # Compare dict values key by key with the default rule, as compare_json does.
+                if not isinstance(output_val, dict):
+                    logging.warning(f"{field_path}: type mismatch - expected dict, got {type(output_val).__name__}")
+                    return 0.0, (1.0, f"{field_path}: type mismatch - expected dict, got {type(output_val).__name__}")
+                if not gold_val:
+                    return 1.0, (0.0, "")
+                element_scores = []
+                element_errors = []
+                output_keys = list(output_val.keys())
+                gold_keys = list(gold_val.keys())
+                for key, g in gold_val.items():
+                    matched_key = find_matching_key(key, output_keys)
+                    if matched_key is None:
+                        element_scores.append(0.0)
+                        element_errors.append((1.0, f"{field_path}.{key}: key not found in output dict"))
+                    else:
+                        s, (es, em) = evaluate_field_normalized(output_val[matched_key], g, None, f"{field_path}.{key}")
+                        element_scores.append(s)
+                        if s < 1.0:
+                            element_errors.append((es, em))
+                max_severity, combined_msg = truncate_errors(element_errors, mode='max')
+                return sum(element_scores) / len(element_scores), (max_severity, combined_msg)
             else:
                 # For other types, use strict equality
                 logging.warning(f"{field_path}: no specific threshold provided for type {type(gold_val).__name__}, using strict equality")

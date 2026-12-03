@@ -49,7 +49,13 @@ def compare_model(
             without a partner lower the score. If None, aligns by row order (requires equal length).
         calculate_columns: Column names (list[str]) or indices (list[int], 0-based) for metric calculation.
             If None, uses all columns. Multiple columns will be flattened and concatenated.
-        metric: Metric name (str) or custom function (Callable[[pd.DataFrame, pd.DataFrame], float])
+        metric: Metric name (str) or custom function (Callable[[pd.DataFrame, pd.DataFrame], float]).
+            Names map to CalculateML.calculate_<name>: accuracy, f1, r2, roc_auc_score, mae, mse, rmse,
+            rmsle, smape, medae, ks, crps, logloss_class, logloss_total, quadratic_weighted_kappa,
+            silhouette, and the row-aligned agreement measures pearson, spearman and adjusted_rand
+            (partition agreement for cluster labels, unaffected by renaming the clusters).
+            Note that ks compares the two value distributions only; it does not tell whether a
+            value is attached to the right row.
         lower_bound: Lower bound for score normalization
         upper_bound: Upper bound for score normalization
         align_duplicates: Only used when matched_columns are column names. When several rows share

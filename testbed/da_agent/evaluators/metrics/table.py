@@ -11,6 +11,7 @@ Reference: https://github.com/yiyihum/da-code/tree/main/da_agent/evaluators/metr
 """
 
 import bisect
+import itertools
 import logging
 import os.path
 # import operator
@@ -19,8 +20,112 @@ from typing import Dict, List
 import math
 import random
 from typing import Dict, List
+import numpy as np
 import pandas as pd
 import sqlite3
+
+# Upper bound on the number of (gold row, prediction row) candidate pairs that the
+# record-aligned comparison scores cell by cell when it has to pair rows by content.
+_PAIR_BUDGET = 4_000_000
+
+
+def _normalize_column_name(name) -> str:
+    return str(name).strip().lower()
+
+
+class _Cells:
+    """One CSV column prepared for vectorised, tolerance-aware cell comparison.
+
+    Every cell is classified as missing, number or text. Text that reads as a finite
+    number keeps its numeric value as well, so that a column pandas parsed as strings
+    can still be compared with a numeric one.
+    """
+
+    MISSING, NUMBER, TEXT = 0, 1, 2
+    __slots__ = ('kind', 'num', 'num_ok', 'text')
+
+    def __init__(self, series: pd.Series):
+        n = len(series)
+        self.kind = np.zeros(n, dtype=np.int8)
+        self.num = np.full(n, np.nan, dtype=np.float64)
+        self.num_ok = np.zeros(n, dtype=bool)
+        self.text = np.empty(n, dtype=object)
+
+        if pd.api.types.is_bool_dtype(series) or pd.api.types.is_numeric_dtype(series):
+            values = pd.to_numeric(series, errors='coerce').to_numpy(dtype=np.float64, na_value=np.nan)
+            present = ~np.isnan(values)
+            self.kind[present] = self.NUMBER
+            self.num[present] = values[present]
+            self.num_ok[present] = True
+            return
+
+        for i, value in enumerate(series.tolist()):
+            if value is None or value is pd.NA or value is pd.NaT:
+                continue
+            if isinstance(value, (bool, np.bool_)):
+                self.kind[i], self.num[i], self.num_ok[i] = self.NUMBER, float(value), True
+            elif isinstance(value, (int, float, np.integer, np.floating)):
+                if value != value:  # NaN
+                    continue
+                self.kind[i], self.num[i], self.num_ok[i] = self.NUMBER, float(value), True
+            else:
+                text = str(value).strip().lower()
+                self.kind[i] = self.TEXT
+                self.text[i] = text
+                if text in ('true', 'false'):
+                    self.num[i], self.num_ok[i] = float(text == 'true'), True
+                else:
+                    try:
+                        parsed = float(text)
+                    except ValueError:
+                        continue
+                    if math.isfinite(parsed):
+                        self.num[i], self.num_ok[i] = parsed, True
+
+    def key_tokens(self) -> list:
+        """Exact, hashable identity of every cell, used to group rows by key."""
+        tokens = []
+        for kind, num, num_ok, text in zip(self.kind.tolist(), self.num.tolist(), self.num_ok.tolist(), self.text.tolist()):
+            if kind == self.MISSING:
+                tokens.append('\x00NA')
+            elif num_ok:
+                tokens.append(int(num) if num.is_integer() and abs(num) < 1e15 else round(num, 6))
+            else:
+                tokens.append(text)
+        return tokens
+
+    def sort_tokens(self) -> list:
+        return [(kind, num if num_ok else 0.0, text or '')
+                for kind, num, num_ok, text in zip(self.kind.tolist(), self.num.tolist(), self.num_ok.tolist(), self.text.tolist())]
+
+
+def _numbers_close(a: np.ndarray, b: np.ndarray, tol: float, is_relative: bool) -> np.ndarray:
+    """Vectorised counterpart of the scalar tolerance check used by the legacy comparison."""
+    with np.errstate(invalid='ignore', divide='ignore', over='ignore'):
+        if is_relative:
+            a_zero, b_zero = np.abs(a) < 1e-12, np.abs(b) < 1e-12
+            within = np.abs(a - b) <= tol * np.maximum(np.abs(a), np.abs(b))
+            return (a_zero & b_zero) | (~a_zero & ~b_zero & within) | (a == b)
+        within = np.abs(a - b) <= np.maximum(1e-9 * np.maximum(np.abs(a), np.abs(b)), tol)
+        return within | (a == b)
+
+
+def _cells_agree(gold: _Cells, gold_idx, pred: _Cells, pred_idx, tol: float, is_relative: bool) -> np.ndarray:
+    """Whether gold cells `gold_idx` equal prediction cells `pred_idx` (index arrays broadcast)."""
+    gold_kind, pred_kind = gold.kind[gold_idx], pred.kind[pred_idx]
+    agree = (gold_kind == _Cells.MISSING) & (pred_kind == _Cells.MISSING)
+
+    both_text = (gold_kind == _Cells.TEXT) & (pred_kind == _Cells.TEXT)
+    if both_text.any():
+        agree = agree | (both_text & (gold.text[gold_idx] == pred.text[pred_idx]))
+
+    numeric = ((gold_kind == _Cells.NUMBER) & (pred_kind == _Cells.NUMBER)) \
+        | ((gold_kind == _Cells.NUMBER) & (pred_kind == _Cells.TEXT) & pred.num_ok[pred_idx]) \
+        | ((gold_kind == _Cells.TEXT) & (pred_kind == _Cells.NUMBER) & gold.num_ok[gold_idx])
+    if numeric.any():
+        agree = agree | (numeric & _numbers_close(gold.num[gold_idx], pred.num[pred_idx], tol, is_relative))
+    return agree
+
 
 def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, Any]:
     """
@@ -33,22 +138,38 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
             - thresholds(dict): column index to tolerance mapping, e.g., {0: None, 1: 0.02}
                                None means default tolerance (0.01), otherwise use the specified value
                                This allows different tolerance for different columns (e.g., derived statistics)
+            - key_columns(List|List[List]): gold column names that identify a record. Giving this option
+                               (an empty list is allowed) switches on the record-aligned comparison:
+                               * columns are paired by name first (case-insensitive); only a gold column
+                                 whose name is absent from the output may be paired by content, so
+                                 values written under the wrong header are not accepted;
+                               * rows are paired by key when ignore_order is True, or by position when
+                                 it is False. Rows sharing a key, and gold rows whose key is absent
+                                 from the output, are paired as whole rows by best agreement;
+                               * a column scores only if every gold record agrees with the prediction
+                                 row it was paired with;
+                               * every gold row is compared (the default mode only reads the first
+                                 10000 rows of the gold file).
+                               Without this option each column is compared on its own, which cannot
+                               detect values attached to the wrong record.
     @return:
         dict: {'score': float, 'errors': list[str]}
             - score: the similarity score (0.0 to 1.0)
             - errors: detailed error messages including missing columns
     """
-    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds'}, f"Unexpected options: {options.keys()}"
+    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds', 'key_columns'}, f"Unexpected options: {options.keys()}"
     if isinstance(gold_file_name, List):
         specified_columns = options.get('specified_columns', [[]]*len(gold_file_name))
         # score_rule = options.get('score_rule', ['divide']*len(gold_file_name))
         ignore_order = options.get('ignore_order', [True]*len(gold_file_name))
         # total_scores = options.get('total_scores', [1]*len(gold_file_name))
+        key_columns = options.get('key_columns', [None]*len(gold_file_name))
     elif isinstance(gold_file_name, str):
         specified_columns = [options.get('specified_columns', [])]
         # score_rule = [options.get('score_rule', 'divide')]
         ignore_order = [options.get('ignore_order', True)]
         # total_scores = [options.get('total_scores', 1)]
+        key_columns = [options.get('key_columns', None)]
         gold_file_name = [gold_file_name]
     thresholds = options.get('thresholds', {})
     default_abs_tol = 1e-2  # default absolute tolerance
@@ -343,6 +464,264 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
 
         return pre_score, errors, meaning
 
+    def record_aligned_score(pred, gold, specified_columns_=[], key_columns_=[], ignore_order_=True, thresholds_={}):
+        """
+        Compare CSV files record by record (see key_columns in compare_csv).
+
+        Every gold row is paired with a distinct prediction row, then each compared
+        column scores only if all pairs agree on it. Pairing can only ever prove a
+        match: a column passes exactly when the paired prediction cells equal the gold
+        cells, so no choice of pairing can award credit to a wrong table.
+
+        Returns the same (score, errors, meaning) triple as csv_score.
+        """
+        from scipy.optimize import linear_sum_assignment
+
+        compared = list(specified_columns_) if specified_columns_ else list(gold.columns)
+        key_columns_ = list(key_columns_)
+        unknown = [c for c in compared + key_columns_ if c not in gold.columns]
+        if unknown:
+            raise KeyError(f"Columns {unknown} are not in the gold file, available columns: {list(gold.columns)}")
+        n_gold, n_pred = len(gold), len(pred)
+
+        gold_cells, pred_cells = {}, {}
+
+        def gcell(col):
+            if col not in gold_cells:
+                gold_cells[col] = _Cells(gold[col])
+            return gold_cells[col]
+
+        def pcell(pos):
+            if pos not in pred_cells:
+                pred_cells[pos] = _Cells(pred.iloc[:, pos])
+            return pred_cells[pos]
+
+        def tolerance_of(col):
+            return get_tolerance_info(gold.columns.get_loc(col), thresholds_)
+
+        def agree_on(col, pos, g_idx, p_idx):
+            """Whether gold cells g_idx of `col` agree with cells p_idx of prediction column `pos`."""
+            tol, is_rel = tolerance_of(col)
+            gold_c, pred_c = gcell(col), pcell(pos)
+            agree = _cells_agree(gold_c, g_idx, pred_c, p_idx, tol, is_rel)
+            return agree
+
+        # ---- 1. Pair gold columns with prediction columns: by name first, by content otherwise.
+        pred_names = list(pred.columns)
+        exact_pos, norm_pos = {}, {}
+        for pos, name in enumerate(pred_names):
+            exact_pos.setdefault(name, pos)
+            norm_pos.setdefault(_normalize_column_name(name), pos)
+
+        def by_name(col):
+            if col in exact_pos:
+                return exact_pos[col]
+            return norm_pos.get(_normalize_column_name(col))
+
+        needed = list(dict.fromkeys(key_columns_ + compared))
+        mapping = {col: by_name(col) for col in needed if by_name(col) is not None}
+        # A prediction column that carries the name of a gold column is that column,
+        # so it can never stand in for a differently named one.
+        reserved = {by_name(col) for col in gold.columns if by_name(col) is not None}
+
+        def content_candidates(col):
+            gold_values = gold[col].tolist()
+            orig_idx = gold.columns.get_loc(col)
+            return [pos for pos in range(len(pred_names))
+                    if pos not in reserved
+                    and vectors_match(gold_values, pred.iloc[:, pos].tolist(), orig_idx,
+                                      ignore_order_=ignore_order_, thresholds_dict=thresholds_)]
+
+        taken, alternates = set(), {}
+        for col in needed:  # key columns come first in `needed`
+            if col in mapping:
+                continue
+            candidates = [pos for pos in content_candidates(col) if pos not in taken]
+            if candidates:
+                mapping[col] = candidates[0]
+                taken.add(candidates[0])
+                alternates[col] = candidates[1:]
+
+        # ---- 2. Pair every gold row with a distinct prediction row.
+        pair = np.full(n_gold, -1, dtype=np.int64)
+        used = np.zeros(n_pred, dtype=bool)
+        value_cols = [col for col in compared if col in mapping]
+        token_cache = {}
+
+        def row_tokens(side, cols, kind):
+            """Per-row tuples over `cols`: exact identities (kind='key') or sortable values (kind='sort')."""
+            columns = []
+            for col in cols:
+                token_id = (side, col, kind)
+                if token_id not in token_cache:
+                    cells = gcell(col) if side == 'gold' else pcell(mapping[col])
+                    token_cache[token_id] = cells.key_tokens() if kind == 'key' else cells.sort_tokens()
+                columns.append(token_cache[token_id])
+            return lambda i: tuple(column[i] for column in columns)
+
+        def assign(g_idx, p_idx, cols, require_full=False):
+            """
+            Pair rows g_idx with distinct rows p_idx so that as many cells as possible agree.
+            With require_full only pairs that agree on every column in `cols` are kept.
+            """
+            g_idx, p_idx = list(g_idx), list(p_idx)
+            if not cols or len(g_idx) * len(p_idx) > _PAIR_BUDGET:
+                if require_full:
+                    return
+                # Nothing to tell rows apart, or too many candidates to score pairwise.
+                # Pair the rows that are identical outside the key columns (these rows are
+                # the ones whose keys did not match), then line up the rest in sorted order.
+                if cols:
+                    order = sorted(cols, key=lambda col: col in key_columns_)
+                    identity_cols = [col for col in order if col not in key_columns_] or order
+                    gold_identity = row_tokens('gold', identity_cols, 'key')
+                    pred_identity = row_tokens('pred', identity_cols, 'key')
+                    buckets = {}
+                    for p in p_idx:
+                        buckets.setdefault(pred_identity(p), []).append(p)
+                    rest_g = []
+                    for g in g_idx:
+                        bucket = buckets.get(gold_identity(g))
+                        if bucket:
+                            p = bucket.pop(0)
+                            pair[g] = p
+                            used[p] = True
+                        else:
+                            rest_g.append(g)
+                    g_idx = sorted(rest_g, key=row_tokens('gold', order, 'sort'))
+                    p_idx = sorted((p for bucket in buckets.values() for p in bucket), key=row_tokens('pred', order, 'sort'))
+                for g, p in zip(g_idx, p_idx):
+                    pair[g] = p
+                    used[p] = True
+                return
+            g_arr = np.asarray(g_idx, dtype=np.int64)[:, None]
+            p_arr = np.asarray(p_idx, dtype=np.int64)[None, :]
+            agreement = np.zeros((len(g_idx), len(p_idx)), dtype=np.int32)
+            for col in cols:
+                agreement += agree_on(col, mapping[col], g_arr, p_arr)
+            # Maximising the number of agreeing cells finds a pairing in which every
+            # row agrees completely whenever such a pairing exists.
+            rows, cols_idx = linear_sum_assignment(agreement, maximize=True)
+            for r, q in zip(rows, cols_idx):
+                if require_full and agreement[r, q] < len(cols):
+                    continue
+                pair[g_idx[r]] = p_idx[q]
+                used[p_idx[q]] = True
+
+        length_mismatch = (not ignore_order_) and n_pred != n_gold
+        if not ignore_order_:
+            m = min(n_gold, n_pred)
+            pair[:m] = np.arange(m)
+            used[:m] = True
+        else:
+            if key_columns_ and all(k in mapping for k in key_columns_):
+                gold_tokens = {k: gcell(k).key_tokens() for k in key_columns_}
+                pred_tokens = {k: pcell(mapping[k]).key_tokens() for k in key_columns_}
+
+                def grouped(g_rows_, p_rows_, keys):
+                    """Yield (gold rows, prediction rows) that share the same values in `keys`."""
+                    gold_groups, pred_groups = {}, {}
+                    for i in g_rows_:
+                        gold_groups.setdefault(tuple(gold_tokens[k][i] for k in keys), []).append(i)
+                    for j in p_rows_:
+                        key = tuple(pred_tokens[k][j] for k in keys)
+                        if key in gold_groups:
+                            pred_groups.setdefault(key, []).append(j)
+                    for key, g_idx in gold_groups.items():
+                        if key in pred_groups:
+                            yield g_idx, pred_groups[key]
+
+                non_key_cols = [col for col in value_cols if col not in key_columns_]
+                for g_idx, p_idx in grouped(range(n_gold), range(n_pred), key_columns_):
+                    if len(g_idx) == 1 and len(p_idx) == 1:
+                        pair[g_idx[0]] = p_idx[0]
+                        used[p_idx[0]] = True
+                    else:
+                        assign(g_idx, p_idx, non_key_cols)
+
+                # A record whose key differs in some components (typically an entity spelled
+                # differently) is recovered by matching on the remaining key components,
+                # provided all its other compared values agree. Fewer dropped components
+                # are tried first.
+                for n_kept in range(len(key_columns_) - 1, 0, -1):
+                    for kept in itertools.combinations(key_columns_, n_kept):
+                        g_left, p_left = np.flatnonzero(pair < 0), np.flatnonzero(~used)
+                        if not len(g_left) or not len(p_left):
+                            break
+                        for g_idx, p_idx in grouped(g_left.tolist(), p_left.tolist(), list(kept)):
+                            assign(g_idx, p_idx, non_key_cols, require_full=True)
+            # Gold rows whose key does not occur in the prediction (or that could not be
+            # keyed at all) are paired by content with the prediction rows still unused.
+            g_left, p_left = np.flatnonzero(pair < 0), np.flatnonzero(~used)
+            if len(g_left) and len(p_left):
+                assign(g_left, p_left, value_cols)
+
+        # ---- 3. Score each compared column on the paired rows.
+        g_rows = np.flatnonzero(pair >= 0)
+        n_unpaired = n_gold - len(g_rows)
+
+        def plain(value):
+            """Python scalar for error messages (numpy scalars print with their type name)."""
+            return value.item() if isinstance(value, np.generic) else value
+
+        def describe(i):
+            if key_columns_:
+                return ", ".join(f"{k}={plain(gold[k].iloc[i])}" for k in key_columns_)
+            return f"row {i}"
+
+        matches = 0
+        total = len(compared) if compared else 1
+        errors = []
+        for col in compared:
+            if length_mismatch:
+                errors.append(f"Column '{col}' does not match: output has {n_pred} rows but gold has {n_gold} rows, and rows are compared in order")
+                continue
+            if col not in mapping:
+                errors.append(f"Column '{col}' does not match: the output has no column with this name and no other output column carries its values")
+                continue
+            options_ = [mapping[col]] + [pos for pos in alternates.get(col, []) if pos not in taken]
+            first_failure = None
+            for pos in options_:
+                agree = agree_on(col, pos, g_rows, pair[g_rows])
+                if n_unpaired == 0 and bool(agree.all()):
+                    if pos != mapping[col]:
+                        mapping[col] = pos
+                        taken.add(pos)
+                    first_failure = None
+                    matches += 1
+                    break
+                if first_failure is None:
+                    first_failure = (pos, agree)
+            else:
+                pos, agree = first_failure
+                bad = g_rows[~agree]
+                examples = "; ".join(
+                    f"[{describe(i)}] expected {plain(gold[col].iloc[i])!r}, got {plain(pred.iloc[pair[i], pos])!r}"
+                    for i in bad[:3].tolist())
+                detail = f"{len(bad) + n_unpaired} of {n_gold} gold records disagree with the output row they were paired with"
+                if n_unpaired:
+                    detail += f" ({n_unpaired} gold records have no counterpart in the output)"
+                if examples:
+                    detail += f", e.g. {examples}"
+                errors.append(f"Column '{col}' (output column '{pred_names[pos]}') does not match: {detail}")
+
+        pre_score = matches / total
+
+        if specified_columns_:
+            meaning = f"Compared {len(compared)} specified columns: {', '.join(map(str, compared))}"
+        else:
+            meaning = f"Compared all {len(compared)} columns in the CSV files"
+        if not ignore_order_:
+            meaning += " with rows paired in file order"
+        elif key_columns_:
+            meaning += f" with records aligned on key columns: {', '.join(map(str, key_columns_))}"
+        else:
+            meaning += " with rows paired as whole records"
+        meaning += " and columns paired by name (score = matched columns / total columns)"
+        meaning += f". Score: {pre_score:.2f}/1"
+
+        return pre_score, errors, meaning
+
     output = []
     output_errors = []
     output_meanings = []
@@ -384,11 +763,13 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
             'gold_data': None
         }
 
-    # Read output file (limit rows when ignore_order=False, matching csv_score logic)
+    # Read output file (limit rows when ignore_order=False, matching csv_score logic).
+    # The record-aligned comparison (key_columns) reads and compares every row.
     all_ignore_order_false = all(not io for io in ignore_order)
+    any_record_aligned = any(key is not None for key in key_columns)
     try:
         df1 = pd.read_csv(output_file_name, low_memory=False,
-                           nrows=10000 if (all_ignore_order_false and output_total_rows > 10000) else None)
+                           nrows=10000 if (all_ignore_order_false and output_total_rows > 10000 and not any_record_aligned) else None)
         if df1.empty:
             return {
                 'score': 0,
@@ -409,7 +790,7 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
 
     for i in range(len(gold_file_name)):
         try:
-            df2 = pd.read_csv(gold_file_name[i], low_memory=False, nrows=10000)
+            df2 = pd.read_csv(gold_file_name[i], low_memory=False, nrows=None if key_columns[i] is not None else 10000)
             if df2.empty:
                 output.append(0)
                 output_errors.append(['Gold file is empty'])
@@ -446,7 +827,10 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
         # Resolve threshold column names to indices using gold file columns
         resolved_thresholds = resolve_threshold_keys(thresholds, df2)
 
-        pre_score, errors, meaning = csv_score(df1, df2, specified_columns_=specified_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds)
+        if key_columns[i] is not None:
+            pre_score, errors, meaning = record_aligned_score(df1, df2, specified_columns_=specified_columns[i], key_columns_=key_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds)
+        else:
+            pre_score, errors, meaning = csv_score(df1, df2, specified_columns_=specified_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds)
         output.append(pre_score)
         output_errors.append(errors)
         output_meanings.append(meaning)

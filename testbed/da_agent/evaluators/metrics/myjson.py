@@ -7,6 +7,7 @@ This module compares JSON outputs:
 - Handles nested structures
 """
 
+import difflib
 import json
 from typing import Any, Dict
 import logging
@@ -80,21 +81,41 @@ def normalize_key(key: str) -> str:
     return normalized
 
 
+def _key_words(key: str) -> set:
+    """The words of a key name: split on separators and camelCase, lowercased, filler words dropped."""
+    text = re.sub(r'([a-z0-9])([A-Z])', r'\1 \2', str(key))
+    words = [word for word in re.split(r'[^A-Za-z0-9]+', text.lower()) if word]
+    fillers = {'the', 'of', 'in', 'for', 'to', 'and', 'or', 'on'}  # not 'a'/'an': single letters are usually ids
+    return {word for word in words if word not in fillers} or set(words)
+
+
 def calculate_similarity(s1: str, s2: str) -> float:
     """
-    Calculate similarity between two strings based on character set overlap.
-    Returns a value between 0.0 and 1.0.
+    Similarity of two key names, between 0.0 and 1.0.
+
+    It is the larger of (a) the overlap of their words, so that 'auc_mean' equals 'mean_auc'
+    and 'test_roc_auc' is close to 'test_auc', and (b) their character-sequence similarity
+    when the two names are nearly identical and differ only in ordinary words, so that a typo
+    or a small spelling variant still matches. Overlap of the letters used is deliberately not
+    a criterion: by that measure 'train_auc' and 'remaining_feature_count' are 62% similar,
+    and one field ends up being scored in place of another.
     """
     if not s1 or not s2:
         return 0.0
-    set1 = set(s1.lower())
-    set2 = set(s2.lower())
-    intersection = len(set1 & set2)
-    union = len(set1 | set2)
-    return intersection / union if union > 0 else 0.0
+    words1, words2 = _key_words(s1), _key_words(s2)
+    union = len(words1 | words2)
+    word_overlap = len(words1 & words2) / union if union > 0 else 0.0
+    # Spelling variants only count between real words. Names that differ in a short token or
+    # a number ('group_e_auc' / 'group_x_auc', 'fold_1' / 'fold_2') denote different things.
+    differing = words1 ^ words2
+    if any(len(word) < 4 or any(ch.isdigit() for ch in word) for word in differing):
+        return word_overlap
+    sequence = difflib.SequenceMatcher(None, normalize_key(s1), normalize_key(s2)).ratio()
+    return max(word_overlap, sequence if sequence >= 0.8 else 0.0)
 
 
-def find_matching_key(target_key: str, available_keys: list, strict_first: bool = True, fuzzy_threshold: float = 0.6) -> str | None:
+def find_matching_key(target_key: str, available_keys: list, strict_first: bool = True, fuzzy_threshold: float = 0.6,
+                      siblings: list | None = None) -> str | None:
     """
     Find the best matching key from available_keys for target_key.
 
@@ -103,6 +124,10 @@ def find_matching_key(target_key: str, available_keys: list, strict_first: bool 
         available_keys: List of keys to search in
         strict_first: If True, try exact match first before fuzzy matching
         fuzzy_threshold: Minimum similarity threshold for fuzzy matching (default 0.6 = 60%)
+        siblings: The other keys expected at the same level. An available key that is the exact
+            (or normalized-exact) counterpart of one of them belongs to that sibling and is not
+            offered as an approximate match for target_key. Without this a missing field would be
+            silently satisfied by a neighbouring one, e.g. 'test_auc' by 'train_auc'.
 
     Returns:
         The matching key from available_keys, or None if no match found
@@ -110,8 +135,13 @@ def find_matching_key(target_key: str, available_keys: list, strict_first: bool 
     if strict_first and target_key in available_keys:
         return target_key
 
-    # Try normalized exact match
     target_normalized = normalize_key(target_key)
+    if siblings:
+        sibling_names = {normalize_key(key) for key in siblings if key != target_key}
+        sibling_names.discard(target_normalized)
+        available_keys = [key for key in available_keys if normalize_key(key) not in sibling_names]
+
+    # Try normalized exact match
     for avail_key in available_keys:
         avail_normalized = normalize_key(avail_key)
         if target_normalized in avail_normalized or avail_normalized in target_normalized:
@@ -367,7 +397,7 @@ def compare_json(
                 output_keys = list(output_val.keys())
                 gold_keys = list(gold_val.keys())
                 for key, g in gold_val.items():
-                    matched_key = find_matching_key(key, output_keys)
+                    matched_key = find_matching_key(key, output_keys, siblings=gold_keys)
                     if matched_key is None:
                         warn(f"{field_path}.{key}: key not found in output dict")
                         element_scores.append(0.0)
@@ -453,7 +483,7 @@ def compare_json(
                 output_keys = list(output_val.keys())
                 gold_keys = list(gold_val.keys())
                 for key, g in gold_val.items():
-                    matched_key = find_matching_key(key, output_keys)
+                    matched_key = find_matching_key(key, output_keys, siblings=gold_keys)
                     if matched_key is None:
                         warn(f"{field_path}.{key}: key not found in output dict")
                         element_scores.append(0.0)
@@ -506,8 +536,8 @@ def compare_json(
             for key, nested_threshold in threshold.items():
                 nested_path = f"{field_path}.{key}" if field_path else key
                 # Use fuzzy matching to find the key in gold and output
-                matched_gold_key = find_matching_key(key, gold_keys)
-                matched_output_key = find_matching_key(key, output_keys)
+                matched_gold_key = find_matching_key(key, gold_keys, siblings=list(threshold.keys()))
+                matched_output_key = find_matching_key(key, output_keys, siblings=list(threshold.keys()) + gold_keys)
 
                 if matched_gold_key is not None:
                     gold_val_for_key = gold_val[matched_gold_key]
@@ -636,8 +666,8 @@ def compare_json(
                     gold_item_keys = list(gold_item.keys())
                     for key, threshold in threshold_obj.items():
                         field_path = f"{obj_path}{item_label}" if obj_path else f"matched{item_label}"
-                        matched_key_output = find_matching_key(key, matched_item_keys)
-                        matched_key_gold = find_matching_key(key, gold_item_keys)
+                        matched_key_output = find_matching_key(key, matched_item_keys, siblings=list(threshold_obj.keys()) + gold_item_keys)
+                        matched_key_gold = find_matching_key(key, gold_item_keys, siblings=list(threshold_obj.keys()))
                         if isinstance(threshold, dict):
                             if matched_key_output is not None and matched_key_gold is not None:
                                 traverse_thresholds(matched_item[matched_key_output], gold_item[matched_key_gold], threshold, f"{field_path}.{key}")
@@ -685,8 +715,8 @@ def compare_json(
         gold_keys = list(gold_obj.keys()) if isinstance(gold_obj, dict) else []
         for key, threshold in threshold_obj.items():
             field_path = f"{obj_path}.{key}" if obj_path else key
-            matched_key_output = find_matching_key(key, output_keys)
-            matched_key_gold = find_matching_key(key, gold_keys)
+            matched_key_output = find_matching_key(key, output_keys, siblings=list(threshold_obj.keys()) + gold_keys)
+            matched_key_gold = find_matching_key(key, gold_keys, siblings=list(threshold_obj.keys()))
             # For nested dict thresholds, recurse into the nested structure
             if isinstance(threshold, dict):
                 if isinstance(output_obj, dict) and isinstance(gold_obj, dict):
@@ -955,7 +985,7 @@ def compare_json_normalized(
                 output_keys = list(output_val.keys())
                 gold_keys = list(gold_val.keys())
                 for key, g in gold_val.items():
-                    matched_key = find_matching_key(key, output_keys)
+                    matched_key = find_matching_key(key, output_keys, siblings=gold_keys)
                     if matched_key is None:
                         element_scores.append(0.0)
                         element_errors.append((1.0, f"{field_path}.{key}: key not found in output dict"))
@@ -1025,7 +1055,7 @@ def compare_json_normalized(
                 output_keys = list(output_val.keys())
                 gold_keys = list(gold_val.keys())
                 for key, g in gold_val.items():
-                    matched_key = find_matching_key(key, output_keys)
+                    matched_key = find_matching_key(key, output_keys, siblings=gold_keys)
                     if matched_key is None:
                         logging.warning(f"{field_path}.{key}: key not found in output dict")
                         element_scores.append(0.0)
@@ -1095,8 +1125,8 @@ def compare_json_normalized(
             gold_keys = list(gold_val.keys()) if gold_val else []
             for key, nested_threshold in threshold.items():
                 nested_path = f"{field_path}.{key}" if field_path else key
-                matched_output_key = find_matching_key(key, output_keys)
-                matched_gold_key = find_matching_key(key, gold_keys) if gold_val else None
+                matched_output_key = find_matching_key(key, output_keys, siblings=list(threshold.keys()) + gold_keys)
+                matched_gold_key = find_matching_key(key, gold_keys, siblings=list(threshold.keys())) if gold_val else None
 
                 if matched_output_key is not None:
                     nested_gold = gold_val.get(matched_gold_key) if matched_gold_key and gold_val else None
@@ -1127,8 +1157,8 @@ def compare_json_normalized(
         gold_keys = list(gold_obj.keys()) if isinstance(gold_obj, dict) and gold_obj else []
         for key, threshold in threshold_obj.items():
             field_path = f"{obj_path}.{key}" if obj_path else key
-            matched_output_key = find_matching_key(key, output_keys)
-            matched_gold_key = find_matching_key(key, gold_keys)
+            matched_output_key = find_matching_key(key, output_keys, siblings=list(threshold_obj.keys()) + gold_keys)
+            matched_gold_key = find_matching_key(key, gold_keys, siblings=list(threshold_obj.keys()))
             # For nested dict thresholds, recurse into the nested structure
             if isinstance(threshold, dict):
                 if isinstance(output_obj, dict):

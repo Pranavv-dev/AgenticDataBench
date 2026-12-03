@@ -152,12 +152,17 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
                                  10000 rows of the gold file).
                                Without this option each column is compared on its own, which cannot
                                detect values attached to the wrong record.
+            - abs_thresholds(dict): column name or index to absolute tolerance, for columns whose
+                               precision the task fixes. A rate reported to four decimals is checked
+                               with {'rate': 5e-5}; the default absolute tolerance of 0.01 would
+                               accept any value within one percentage point. Takes precedence over
+                               thresholds for the same column.
     @return:
         dict: {'score': float, 'errors': list[str]}
             - score: the similarity score (0.0 to 1.0)
             - errors: detailed error messages including missing columns
     """
-    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds', 'key_columns'}, f"Unexpected options: {options.keys()}"
+    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds', 'key_columns', 'abs_thresholds'}, f"Unexpected options: {options.keys()}"
     if isinstance(gold_file_name, List):
         specified_columns = options.get('specified_columns', [[]]*len(gold_file_name))
         # score_rule = options.get('score_rule', ['divide']*len(gold_file_name))
@@ -172,6 +177,7 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
         key_columns = [options.get('key_columns', None)]
         gold_file_name = [gold_file_name]
     thresholds = options.get('thresholds', {})
+    abs_thresholds = options.get('abs_thresholds', {}) or {}
     default_abs_tol = 1e-2  # default absolute tolerance
 
     def resolve_threshold_keys(thresholds_dict, gold_df):
@@ -207,6 +213,8 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
         """
         if col_idx in thresholds_dict:
             tol = thresholds_dict[col_idx]
+            if isinstance(tol, tuple) and len(tol) == 2 and tol[0] == 'abs':
+                return (tol[1], False)  # absolute tolerance from abs_thresholds
             if tol is None:
                 return (0.01, True)  # relative tolerance, default 0.01
             return (tol, True)  # relative tolerance, specified value
@@ -826,6 +834,8 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
 
         # Resolve threshold column names to indices using gold file columns
         resolved_thresholds = resolve_threshold_keys(thresholds, df2)
+        for col_idx, abs_tol in resolve_threshold_keys(abs_thresholds, df2).items():
+            resolved_thresholds[col_idx] = ('abs', abs_tol)
 
         if key_columns[i] is not None:
             pre_score, errors, meaning = record_aligned_score(df1, df2, specified_columns_=specified_columns[i], key_columns_=key_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds)

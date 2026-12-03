@@ -165,6 +165,8 @@ def compare_json(
             - list[2]: Range [min, max] for allowed values
             - None: Default rule (1% relative error for numbers, strict equality for strings)
             - dict: Nested configuration for nested JSON structures
+            When thresholds itself is omitted (None), every field of the gold file is compared
+            with the default rule.
 
     Returns:
         dict: {'score': float, 'errors': list[str]}
@@ -188,8 +190,9 @@ def compare_json(
         If provided and both output_obj and gold_obj are lists, objects are matched by these keys
         and compared regardless of order.
 
-    Note: Fields not specified in thresholds are ignored and not scored.
+    Note: When thresholds is given, fields not specified in it are ignored and not scored.
     """
+    compare_all_fields = thresholds is None
     if thresholds is None:
         thresholds = {}
 
@@ -217,6 +220,17 @@ def compare_json(
             'output_data': None,
             'gold_data': None
         }
+
+    whole_document = False
+    if compare_all_fields:
+        # No field list configured: compare everything the gold file contains.
+        if isinstance(gold_data, dict):
+            thresholds = {key: None for key in gold_data}
+        elif isinstance(gold_data, list) and matched_keys:
+            thresholds = {key: None for item in gold_data if isinstance(item, dict)
+                          for key in item if key not in matched_keys}
+        else:
+            whole_document = True
 
     # Collect scores for all specified fields
     scores = []
@@ -656,7 +670,14 @@ def compare_json(
                     errors.append((0.0, f"{field_path}: key not found in gold"))
 
     # Start traversal from root for compare_json
-    traverse_thresholds(output_data, gold_data, thresholds)
+    if whole_document:
+        # The gold document is not a dict (or is a list without matched_keys): compare it as one value.
+        score, (error_score, error) = evaluate_field(output_data, gold_data, None, "document")
+        scores.append(score)
+        if error:
+            errors.append((error_score, error))
+    else:
+        traverse_thresholds(output_data, gold_data, thresholds)
 
     # Limit total errors to max 50, sorted by error_score (lowest/most severe first)
     max_total_errors = 50

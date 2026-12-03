@@ -16,6 +16,16 @@ import pandas as pd
 from .script.ml_script import CalculateML
 
 TYPES = ['binary classification', 'multi classification', 'cluster', 'regression']
+
+
+def _flatten_columns(frame: pd.DataFrame) -> pd.Series:
+    """All cells of the frame as one Series, numeric whenever every cell is a number or a boolean."""
+    flat = pd.Series(frame.to_numpy().ravel())
+    try:
+        return flat.astype(float)
+    except (TypeError, ValueError):
+        return flat
+
 LOWER_METRICS = ["logloss_class", "logloss_total", "rmsle", "mae", "mse", "smape", "medae", "crps", "ks"]
 
 def compare_model(
@@ -157,6 +167,7 @@ def compare_model(
 
     # Row alignment based on matched_columns (keep original logic, add merge option)
     match_ratio = 1.0  # Default: no penalty for unmatched rows
+    cell_ratio = 1.0   # Lowered when compared cells are missing on one side only
     if matched_columns is None:
         # Original behavior: align by row order, require equal length
         if not len(gold_df) == len(result_df):
@@ -340,17 +351,54 @@ def compare_model(
             try:
                 # Flatten multi-column data into single series for pred and label
                 if len(result_data.columns) > 1:
-                    # Flatten all columns into single array
-                    pred = result_data.values.flatten()
-                    label = gold_data.values.flatten()
+                    # Flatten all columns into a single Series. The metric functions call
+                    # .to_numpy(), which a bare ndarray does not have.
+                    pred = _flatten_columns(result_data)
+                    label = _flatten_columns(gold_data)
                 else:
                     # Single column
                     pred = result_data.iloc[:, 0]
                     label = gold_data.iloc[:, 0]
 
+                # Missing values: a cell that is empty on both sides agrees and is left out of
+                # the metric; a cell that is empty on one side only is left out as well and
+                # lowers the score in proportion (the metric functions reject NaN outright).
+                pred_numeric = pd.api.types.is_numeric_dtype(getattr(pred, 'dtype', object))
+                label_numeric = pd.api.types.is_numeric_dtype(getattr(label, 'dtype', object))
+                if pred_numeric and label_numeric and len(pred) == len(label) and len(label) > 0:
+                    pred_missing = pd.isna(np.asarray(pred, dtype=float))
+                    label_missing = pd.isna(np.asarray(label, dtype=float))
+                    one_sided = pred_missing ^ label_missing
+                    if pred_missing.any() or label_missing.any():
+                        keep = ~(pred_missing | label_missing)
+                        if one_sided.any():
+                            cell_ratio = 1.0 - one_sided.sum() / len(label)
+                            errors.append(f"{int(one_sided.sum())} of {len(label)} compared cells are missing on one side only; they are excluded from the metric and applied as a penalty ratio of {cell_ratio:.2%}.")
+                        if not keep.any():
+                            score_when_empty = 0.0 if one_sided.any() else 1.0
+                            return {
+                                'score': score_when_empty * match_ratio,
+                                'errors': errors,
+                                'meaning': meaning,
+                                'output_data': None,
+                                'gold_data': None
+                            }
+                        pred = pd.Series(np.asarray(pred)[keep])
+                        label = pd.Series(np.asarray(label)[keep])
+
                 score, output = metric_func(pred, label)
                 if len(output['errors']) > 0:
+                    # The metric functions return 0.0 when they fail. For a "lower is
+                    # better" metric that value would otherwise be read as a perfect
+                    # error and normalised to a full score.
                     errors.extend(output['errors'])
+                    return {
+                        'score': 0.0,
+                        'errors': errors,
+                        'meaning': meaning,
+                        'output_data': None,
+                        'gold_data': None
+                    }
             except ValueError as e:
                 logging.warning(f"Failed to calculate metric {metric}: {e}")
                 errors.append(f"Value error when calculating metric '{metric}': {str(e)}. This may be due to invalid data types, NaN values, or incompatible values between result and gold data.")
@@ -426,8 +474,8 @@ def compare_model(
     else:
         normalized_score = 1.0 if score == lower_bound else 0.0
 
-    # Apply penalty for unmatched gold rows
-    normalized_score = normalized_score * match_ratio
+    # Apply penalty for unmatched gold rows and for cells missing on one side
+    normalized_score = normalized_score * match_ratio * cell_ratio
 
     # Save result_data and gold_data content (as CSV string) with truncation for long texts
     result_data_str = result_data.to_csv(index=False)

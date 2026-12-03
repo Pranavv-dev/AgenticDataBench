@@ -253,7 +253,15 @@ class ImageTest:
         return (1.0, {'img': True}) if score == float(len(golds)) else (0.0, {'img': False})
 
     @classmethod
-    def test_numpy(cls, result_np: str, gold_np: str):
+    def test_numpy(cls, result_np: str, gold_np: str, scale_invariant: bool = True):
+        """
+        Compare the plotted data of two figures.
+
+        With scale_invariant=True a subplot also passes when its data equals the gold
+        data after both are divided by their own sum, so plots that differ by a constant
+        factor are treated as equal. Set it to False when the task fixes the unit of the
+        plotted quantity (counts, prices, ...) and only the absolute values are correct.
+        """
         if not os.path.exists(result_np):
             return {'score': 0.0, 'subplot_matches': {'single': False}, 'errors': ['Result numpy file not found']}
         assert os.path.exists(gold_np), f'the gold file {gold_np} does not exist'
@@ -295,7 +303,10 @@ class ImageTest:
                         continue
 
                     finds, data_errors = cls.compare_numpy(hyp_np=result_arr, ref_np=gold_arr, is_sacle=False, subplot_name=f"Subplot '{subplot_key}': ")
-                    scale_finds, scale_errors = cls.compare_numpy(hyp_np=result_arr, ref_np=gold_arr, is_sacle=True, subplot_name=f"Subplot '{subplot_key}': ")
+                    if scale_invariant:
+                        scale_finds, scale_errors = cls.compare_numpy(hyp_np=result_arr, ref_np=gold_arr, is_sacle=True, subplot_name=f"Subplot '{subplot_key}': ")
+                    else:
+                        scale_finds, scale_errors = False, []
 
                     # Subplot matches if either data or scale_data matches
                     subplot_matches[subplot_key] = finds or scale_finds
@@ -326,7 +337,10 @@ class ImageTest:
                     'errors': [f"Shape mismatch: result {results.shape}, expected {golds.shape}"]}
 
         finds, data_errors = cls.compare_numpy(hyp_np=results, ref_np=golds, is_sacle=False)
-        scale_finds, scale_errors = cls.compare_numpy(hyp_np=results, ref_np=golds, is_sacle=True)
+        if scale_invariant:
+            scale_finds, scale_errors = cls.compare_numpy(hyp_np=results, ref_np=golds, is_sacle=True)
+        else:
+            scale_finds, scale_errors = False, []
 
         all_errors = []
         if not finds:
@@ -413,12 +427,16 @@ class ImageTest:
             final_score = 1.0 if scores == float(total_keys) else 0.0
             return (final_score, output_dict, {'subplot_scores': {'single': final_score}, 'errors': errors})
         
-def compare_image(output_file_name: str, gold_file_name: str, calculate_columns: list[str] = ['type']) -> Dict[str, Any]:
+def compare_image(output_file_name: str, gold_file_name: str, calculate_columns: list[str] = ['type'], scale_invariant: bool = True) -> Dict[str, Any]:
     """
     @args:
         output_file_name(str): the pred image file
         gold_file_name(str): the gold image file
-        option(dict): the configuration dictionary
+        calculate_columns(list[str]): the figure properties to compare
+        scale_invariant(bool): whether plotted data that equals the gold data up to a constant
+            factor is accepted. Keep True for plots where only proportions matter; set False
+            when the task fixes the unit of the plotted quantity, so that the absolute values
+            are compared.
 
     Scoring logic:
         - For each subplot: score = 1 if both info AND data match, else 0
@@ -454,7 +472,7 @@ def compare_image(output_file_name: str, gold_file_name: str, calculate_columns:
         output['meaning'] = f"Image pixel comparison: {' AND '.join(meaning_parts)}"
         return output
 
-    numpy_result = ImageTest.test_numpy(result_np=result_npy, gold_np=gold_npy)
+    numpy_result = ImageTest.test_numpy(result_np=result_npy, gold_np=gold_npy, scale_invariant=scale_invariant)
     numpy_subplot_matches = numpy_result.get('subplot_matches', {'single': False})
     errors = numpy_result.get('errors', [])
 

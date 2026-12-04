@@ -175,7 +175,7 @@ class DA_Agent_Env(gym.Env):
         delete_files_in_folder(self.mnt_dir)
         
         volumes = {src_dir: {'bind': self.work_dir, 'mode': 'rw'}}
-        allowed_params = ['command', 'ports', 'restart_policy', 'entrypoint', 'hostname', 'domainname', 'name', 'user', 'mac_address', 'platform', 'network_mode', 'network_disabled', 'healthcheck', "environment"]
+        allowed_params = ['command', 'ports', 'restart_policy', 'entrypoint', 'hostname', 'domainname', 'name', 'user', 'mac_address', 'platform', 'network_mode', 'network_disabled', 'healthcheck', "environment", 'nano_cpus', 'mem_limit']
         kwargs = {k: self.kwargs[k] for k in self.kwargs if k in allowed_params}
         extra_params = {'detach': True, 'tty': True, 'stdout': True, 'stderr': True, 'stdin_open': True, **kwargs}
 

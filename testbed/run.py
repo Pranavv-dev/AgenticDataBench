@@ -46,6 +46,9 @@ def config() -> argparse.Namespace:
     parser.add_argument("--output_dir", type=str, default="output")
     parser.add_argument("--agent", type=str)
     parser.add_argument("--port", type=int, default=30008)
+    parser.add_argument("--resource_limits", type=str, default="",
+                        help="JSON of per-task CPU and memory limits (harbor_parity/task_resources.json); "
+                             "each container then gets the limits Harbor gives that task")
     args = parser.parse_args()
 
     return args
@@ -99,6 +102,10 @@ def test(
 ) -> None:
     logger = logging.getLogger("da_agent")
     logger.setLevel(logging.DEBUG)
+    resource_limits = None
+    if args.resource_limits:
+        with open(args.resource_limits) as f:
+            resource_limits = json.load(f)
 
     datetime_str: str = datetime.datetime.now().strftime("%Y%m%d@%H%M%S")
 
@@ -272,6 +279,11 @@ def test(
         os.makedirs(output_dir, exist_ok=True)
 
         env_config["init_args"]["name"] = experiment_id +"-"+ task_config["id"]
+        if resource_limits is not None:
+            # Same limits as the Harbor task: cpus -> --cpus, memory_mb -> --memory.
+            limits = resource_limits[task_config["id"]]
+            env_config["init_args"]["nano_cpus"] = int(limits["cpus"] * 1_000_000_000)
+            env_config["init_args"]["mem_limit"] = f"{limits['memory_mb']}m"
         env = DA_Agent_Env(
             env_config=env_config,
             task_config=task_config,

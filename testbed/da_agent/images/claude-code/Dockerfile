@@ -6,7 +6,7 @@
 #
 # Left out of the adapter's image: the domain data (upstream copies it into the
 # mounted work dir instead), the plot helper (upstream copies it too) and the
-# grader's venv in /opt/adb-verifier (upstream grades on the host).
+# grader's venv in /opt/verifier (upstream grades on the host).
 FROM python:3.10-bullseye@sha256:65c6bdcca22db1a3468a0262ae05f38a0a718f51e9818cd09c12094aaae28a33
 
 ENV DEBIAN_FRONTEND=noninteractive \

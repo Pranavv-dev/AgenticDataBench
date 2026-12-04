@@ -1,0 +1,918 @@
+{
+ "agriculture_02": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_03": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_04": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_06": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_07": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_09": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_10": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_12": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_14": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_15": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_16": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_18": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_20": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_21": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_22": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_24": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_25": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_28": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_29": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_30": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_31": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "agriculture_32": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "ecommerce_01": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_03": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_06": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_07": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_10": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_13": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_14": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_15": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_16": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_21": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_26": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_30": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_32": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "ecommerce_35": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "energy_01": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "energy_03": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "energy_09": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "energy_10": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "entertainment_02": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "entertainment_03": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "entertainment_04": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "entertainment_07": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "entertainment_08": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "financial_163": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_167": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_234": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_236": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_270": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_276": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_290": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_293": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_297": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_310": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_311": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_317": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_318": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_325": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_364": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_365": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_425": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_44": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_52": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_536": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_71": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_83": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_84": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "financial_95": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_01": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_02": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_03": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_04": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_05": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_06": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_08": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_11": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_12": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_13": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_14": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_15": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_16": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_17": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_18": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_19": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_20": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_23": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_24": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_25": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_26": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_27": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_31": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "healthcare_33": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_model_18": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_model_20": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_1": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "loan_risk_10": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_11": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_13": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "loan_risk_14": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "loan_risk_15": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "loan_risk_2": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "loan_risk_20": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_25": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "loan_risk_3": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "loan_risk_31": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_33": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_35": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_36": {
+  "cpus": 2,
+  "memory_mb": 16384
+ },
+ "loan_risk_37": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_4": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_41": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_42": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "loan_risk_43": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "loan_risk_44": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "loan_risk_5": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_6": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_7": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_8": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_risk_9": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_01": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_03": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_04": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_06": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_07": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_08": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_09": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_11": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_12": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_13": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_14": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_15": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_16": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_18": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_19": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_21": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_22": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_25": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_26": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_27": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_29": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_30": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_31": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_32": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "social_network_01": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_02": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_05": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_06": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_08": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_10": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_11": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_16": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_18": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_21": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_22": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_23": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_24": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_25": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_26": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_27": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_30": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_31": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "social_network_33": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_06": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_07": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_08": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_09": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_11": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_13": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_14": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_16": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_17": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_20": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_24": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_25": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_27": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_28": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_30": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_32": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "sports_33": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "strategy_2": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "strategy_3": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "strategy_5": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "strategy_7": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "tourism_01": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_02": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_04": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_05": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_08": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_10": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_11": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_12": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_14": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_15": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_16": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_17": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_19": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_20": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_23": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_24": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_25": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_28": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_29": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_30": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_31": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "tourism_32": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "transportation_02": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_05": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_06": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_07": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_08": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_10": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_11": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_13": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_16": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_18": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_19": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_21": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_22": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_23": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_24": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_26": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_27": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_28": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_29": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_30": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_31": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_32": {
+  "cpus": 2,
+  "memory_mb": 8192
+ },
+ "transportation_35": {
+  "cpus": 2,
+  "memory_mb": 8192
+ }
+}

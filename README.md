@@ -30,8 +30,9 @@ This branch is the original side of the parity experiment for the Harbor adapter
 ([harbor-index/adapters#53](https://github.com/harbor-index/adapters/pull/53)). It is
 upstream at `e81dda8` plus:
 
-- `9ced93d`, `f611c43`: grader fixes (three bugs that capped correct answers below full
-  marks; the agent's chart `.npy` is loaded without running code from it). The adapter's
+- `9ced93d`, `f611c43`, `ca67df9`: grader fixes (three bugs that capped correct answers
+  below full marks; the agent's chart `.npy` is loaded without running code from it; a
+  `compare_model` metric that fails or returns NaN scores 0 instead of 1.0). The adapter's
   grader has the same changes.
 - `c8740ce`: the testbed runs again (Debian archive mirror, chart helper, evaluator crash).
 - `7debe34`, `dfe70d4`, `d06941b`: Claude Code starts exactly as Harbor 0.27.0's

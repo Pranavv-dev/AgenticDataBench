@@ -161,30 +161,42 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
                                e.g. {'rate': 0} when a rate with a zero denominator can be reported
                                either as empty or as 0. Only cells that are empty in the gold file
                                are affected. Requires key_columns.
+            - exact_row_count(bool|List[bool]): the output must have exactly as many rows as the gold
+                               file, otherwise every compared column fails. By default rows of the
+                               output that pair with no gold record are ignored, so an answer padded
+                               with records outside the requested scope (a region that does not
+                               belong, more than the requested top N) still passes. Requires
+                               key_columns.
     @return:
         dict: {'score': float, 'errors': list[str]}
             - score: the similarity score (0.0 to 1.0)
             - errors: detailed error messages including missing columns
     """
-    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds', 'key_columns', 'abs_thresholds', 'na_equivalent'}, f"Unexpected options: {options.keys()}"
+    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds', 'key_columns', 'abs_thresholds', 'na_equivalent', 'exact_row_count'}, f"Unexpected options: {options.keys()}"
     if isinstance(gold_file_name, List):
         specified_columns = options.get('specified_columns', [[]]*len(gold_file_name))
         # score_rule = options.get('score_rule', ['divide']*len(gold_file_name))
         ignore_order = options.get('ignore_order', [True]*len(gold_file_name))
         # total_scores = options.get('total_scores', [1]*len(gold_file_name))
         key_columns = options.get('key_columns', [None]*len(gold_file_name))
+        exact_row_count = options.get('exact_row_count', False)
+        if not isinstance(exact_row_count, List):
+            exact_row_count = [exact_row_count]*len(gold_file_name)
     elif isinstance(gold_file_name, str):
         specified_columns = [options.get('specified_columns', [])]
         # score_rule = [options.get('score_rule', 'divide')]
         ignore_order = [options.get('ignore_order', True)]
         # total_scores = [options.get('total_scores', 1)]
         key_columns = [options.get('key_columns', None)]
+        exact_row_count = [options.get('exact_row_count', False)]
         gold_file_name = [gold_file_name]
     thresholds = options.get('thresholds', {})
     abs_thresholds = options.get('abs_thresholds', {}) or {}
     na_equivalent = options.get('na_equivalent', {}) or {}
     if na_equivalent and all(key is None for key in key_columns):
         raise ValueError("na_equivalent needs key_columns: cells can only be matched to their gold counterparts once records are aligned")
+    if any(exact and key is None for exact, key in zip(exact_row_count, key_columns)):
+        raise ValueError("exact_row_count needs key_columns: only the record-aligned comparison reads and counts every row")
     default_abs_tol = 1e-2  # default absolute tolerance
 
     def resolve_threshold_keys(thresholds_dict, gold_df):
@@ -479,7 +491,7 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
 
         return pre_score, errors, meaning
 
-    def record_aligned_score(pred, gold, specified_columns_=[], key_columns_=[], ignore_order_=True, thresholds_={}, na_equivalent_={}):
+    def record_aligned_score(pred, gold, specified_columns_=[], key_columns_=[], ignore_order_=True, thresholds_={}, na_equivalent_={}, exact_row_count_=False):
         """
         Compare CSV files record by record (see key_columns in compare_csv).
 
@@ -632,7 +644,7 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
                 pair[g_idx[r]] = p_idx[q]
                 used[p_idx[q]] = True
 
-        length_mismatch = (not ignore_order_) and n_pred != n_gold
+        length_mismatch = ((not ignore_order_) or exact_row_count_) and n_pred != n_gold
         if not ignore_order_:
             m = min(n_gold, n_pred)
             pair[:m] = np.arange(m)
@@ -698,7 +710,8 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
         errors = []
         for col in compared:
             if length_mismatch:
-                errors.append(f"Column '{col}' does not match: output has {n_pred} rows but gold has {n_gold} rows, and rows are compared in order")
+                reason = "rows are compared in order" if not ignore_order_ else "exactly that many rows are expected"
+                errors.append(f"Column '{col}' does not match: output has {n_pred} rows but gold has {n_gold} rows, and {reason}")
                 continue
             if col not in mapping:
                 errors.append(f"Column '{col}' does not match: the output has no column with this name and no other output column carries its values")
@@ -741,6 +754,8 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
             meaning += f" with records aligned on key columns: {', '.join(map(str, key_columns_))}"
         else:
             meaning += " with rows paired as whole records"
+        if exact_row_count_:
+            meaning += ", an exact row count"
         meaning += " and columns paired by name (score = matched columns / total columns)"
         meaning += f". Score: {pre_score:.2f}/1"
 
@@ -854,7 +869,7 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
             resolved_thresholds[col_idx] = ('abs', abs_tol)
 
         if key_columns[i] is not None:
-            pre_score, errors, meaning = record_aligned_score(df1, df2, specified_columns_=specified_columns[i], key_columns_=key_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds, na_equivalent_=na_equivalent)
+            pre_score, errors, meaning = record_aligned_score(df1, df2, specified_columns_=specified_columns[i], key_columns_=key_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds, na_equivalent_=na_equivalent, exact_row_count_=exact_row_count[i])
         else:
             pre_score, errors, meaning = csv_score(df1, df2, specified_columns_=specified_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds)
         output.append(pre_score)

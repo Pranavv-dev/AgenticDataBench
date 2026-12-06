@@ -167,12 +167,27 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
                                with records outside the requested scope (a region that does not
                                belong, more than the requested top N) still passes. Requires
                                key_columns.
+            - alternatives(dict|List[dict]): for tasks in which several records are equally correct
+                               (ties at the cut of a top-N list, several entities sharing the best
+                               value) and the task does not say which of them to report.
+                               {'file': csv, 'group_by': [gold column names]}: the file lists every
+                               acceptable record with the columns of the gold file, the gold file's
+                               own records included; records that share their values in the
+                               group_by columns may stand in for one another. The gold file stays
+                               one correct answer and fixes how many records each group
+                               contributes. Before the comparison, every gold record that the
+                               output replaced with another listed record of its group is swapped
+                               for that record. A listed record counts as present in the output
+                               only if one output row reproduces it in all compared columns, so a
+                               record that is not listed, or a listed one with a wrong value, is
+                               still compared with the gold record and fails. Requires key_columns
+                               and ignore_order=True.
     @return:
         dict: {'score': float, 'errors': list[str]}
             - score: the similarity score (0.0 to 1.0)
             - errors: detailed error messages including missing columns
     """
-    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds', 'key_columns', 'abs_thresholds', 'na_equivalent', 'exact_row_count'}, f"Unexpected options: {options.keys()}"
+    assert options.keys() <= {'specified_columns', 'ignore_order', 'thresholds', 'key_columns', 'abs_thresholds', 'na_equivalent', 'exact_row_count', 'alternatives'}, f"Unexpected options: {options.keys()}"
     if isinstance(gold_file_name, List):
         specified_columns = options.get('specified_columns', [[]]*len(gold_file_name))
         # score_rule = options.get('score_rule', ['divide']*len(gold_file_name))
@@ -182,6 +197,9 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
         exact_row_count = options.get('exact_row_count', False)
         if not isinstance(exact_row_count, List):
             exact_row_count = [exact_row_count]*len(gold_file_name)
+        alternatives = options.get('alternatives', None)
+        if not isinstance(alternatives, List):
+            alternatives = [alternatives]*len(gold_file_name)
     elif isinstance(gold_file_name, str):
         specified_columns = [options.get('specified_columns', [])]
         # score_rule = [options.get('score_rule', 'divide')]
@@ -189,6 +207,7 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
         # total_scores = [options.get('total_scores', 1)]
         key_columns = [options.get('key_columns', None)]
         exact_row_count = [options.get('exact_row_count', False)]
+        alternatives = [options.get('alternatives', None)]
         gold_file_name = [gold_file_name]
     thresholds = options.get('thresholds', {})
     abs_thresholds = options.get('abs_thresholds', {}) or {}
@@ -197,6 +216,13 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
         raise ValueError("na_equivalent needs key_columns: cells can only be matched to their gold counterparts once records are aligned")
     if any(exact and key is None for exact, key in zip(exact_row_count, key_columns)):
         raise ValueError("exact_row_count needs key_columns: only the record-aligned comparison reads and counts every row")
+    for alternative, key, unordered in zip(alternatives, key_columns, ignore_order):
+        if alternative is None:
+            continue
+        if not isinstance(alternative, dict) or set(alternative) != {'file', 'group_by'}:
+            raise ValueError("alternatives must be {'file': csv file, 'group_by': [gold column names]}")
+        if key is None or not unordered:
+            raise ValueError("alternatives needs key_columns and ignore_order=True: accepted records are swapped in before records are aligned by key")
     default_abs_tol = 1e-2  # default absolute tolerance
 
     def resolve_threshold_keys(thresholds_dict, gold_df):
@@ -761,6 +787,108 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
 
         return pre_score, errors, meaning
 
+    def swap_in_alternatives(pred, gold, listed, group_by_, specified_columns_=[], thresholds_={}):
+        """
+        The gold file with every record that the output replaced by an equally acceptable
+        record swapped for that record (see alternatives in compare_csv).
+
+        Records of `gold` and of `listed` that agree on the `group_by_` columns may stand in for
+        one another. For each group the result holds as many records as `gold` does: the gold
+        records found in the output, then the listed records that an output row reproduces in
+        every compared column, then gold records again until the group is full. Each record of
+        the result is a gold record or a listed one, so the swap can only turn the gold file
+        into another correct answer.
+        """
+        from collections import Counter
+
+        compared = list(specified_columns_) if specified_columns_ else list(gold.columns)
+        group_by_ = list(group_by_)
+        unknown = [c for c in group_by_ + compared if c not in gold.columns]
+        if unknown:
+            raise KeyError(f"Columns {unknown} are not in the gold file, available columns: {list(gold.columns)}")
+        missing = [c for c in gold.columns if c not in listed.columns]
+        if missing:
+            raise KeyError(f"The alternatives file lacks the gold columns {missing}, available columns: {list(listed.columns)}")
+        listed = listed[list(gold.columns)].reset_index(drop=True)
+        n_pred = len(pred)
+
+        # Output columns are taken by name only: a row can be recognised as a listed record
+        # only where the output says which column is which.
+        exact_pos, norm_pos = {}, {}
+        for pos, name in enumerate(pred.columns):
+            exact_pos.setdefault(name, pos)
+            norm_pos.setdefault(_normalize_column_name(name), pos)
+        positions = {col: exact_pos.get(col, norm_pos.get(_normalize_column_name(col))) for col in compared}
+        if n_pred == 0 or any(pos is None for pos in positions.values()):
+            return gold
+
+        token_cols = list(dict.fromkeys(group_by_ + compared))
+        gold_c = {col: _Cells(gold[col]) for col in token_cols}
+        listed_c = {col: _Cells(listed[col]) for col in token_cols}
+        pred_c = {col: _Cells(pred.iloc[:, positions[col]]) for col in compared}
+
+        def tokens(cells, cols, n):
+            columns = [cells[col].key_tokens() for col in cols]
+            return [tuple(column[i] for column in columns) for i in range(n)]
+
+        gold_group, listed_group = tokens(gold_c, group_by_, len(gold)), tokens(listed_c, group_by_, len(listed))
+        gold_record, listed_record = tokens(gold_c, compared, len(gold)), tokens(listed_c, compared, len(listed))
+        gold_rows, listed_rows = {}, {}
+        for i, group in enumerate(gold_group):
+            gold_rows.setdefault(group, []).append(i)
+        for j, group in enumerate(listed_group):
+            listed_rows.setdefault(group, []).append(j)
+
+        block = max(1, _PAIR_BUDGET // n_pred)
+        all_pred = np.arange(n_pred)[None, :]
+        keep_gold = np.ones(len(gold), dtype=bool)
+        swapped_in = []
+        for group, g_rows in gold_rows.items():
+            own = Counter(gold_record[i] for i in g_rows)
+            # Records the group offers besides the gold file's own, each listed once.
+            others, seen = [], set(own)
+            for j in listed_rows.get(group, []):
+                if listed_record[j] not in seen:
+                    seen.add(listed_record[j])
+                    others.append(j)
+            if not others:
+                continue
+            # Which of the group's records does the output contain? The gold file's own
+            # records are looked up first, so they stay wherever the output has them.
+            candidates = [('gold', i) for i in g_rows] + [('listed', j) for j in others]
+            found, used = [], set()
+            for start in range(0, len(candidates), block):
+                part = candidates[start:start + block]
+                agree = np.ones((len(part), n_pred), dtype=bool)
+                for col in compared:
+                    tol, is_rel = get_tolerance_info(gold.columns.get_loc(col), thresholds_)
+                    for side, cells in (('gold', gold_c[col]), ('listed', listed_c[col])):
+                        rows_ = [r for r, (s_, _) in enumerate(part) if s_ == side]
+                        if rows_:
+                            idx = np.asarray([part[r][1] for r in rows_], dtype=np.int64)[:, None]
+                            agree[rows_] &= _cells_agree(cells, idx, pred_c[col], all_pred, tol, is_rel)
+                for r, candidate in enumerate(part):
+                    if len(found) == len(g_rows):
+                        break
+                    free = next((p for p in np.flatnonzero(agree[r]).tolist() if p not in used), None)
+                    if free is not None:
+                        found.append(candidate)
+                        used.add(free)
+                if len(found) == len(g_rows):
+                    break
+            taken = [j for side, j in found if side == 'listed']
+            if not taken:
+                continue
+            # The swapped-in records take the places of gold records the output does not have.
+            present = {i for side, i in found if side == 'gold'}
+            absent = [i for i in g_rows if i not in present]
+            keep_gold[absent[len(absent) - len(taken):]] = False
+            swapped_in.extend(taken)
+
+        if not swapped_in:
+            return gold
+        return pd.concat([gold[keep_gold], listed.iloc[swapped_in]], ignore_index=True)
+
     output = []
     output_errors = []
     output_meanings = []
@@ -869,7 +997,13 @@ def compare_csv(output_file_name: str, gold_file_name, **options) -> Dict[str, A
             resolved_thresholds[col_idx] = ('abs', abs_tol)
 
         if key_columns[i] is not None:
-            pre_score, errors, meaning = record_aligned_score(df1, df2, specified_columns_=specified_columns[i], key_columns_=key_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds, na_equivalent_=na_equivalent, exact_row_count_=exact_row_count[i])
+            gold_records = df2
+            if alternatives[i] is not None:
+                listed_records = pd.read_csv(alternatives[i]['file'], low_memory=False)
+                gold_records = swap_in_alternatives(df1, df2, listed_records, alternatives[i]['group_by'], specified_columns_=specified_columns[i], thresholds_=resolved_thresholds)
+            pre_score, errors, meaning = record_aligned_score(df1, gold_records, specified_columns_=specified_columns[i], key_columns_=key_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds, na_equivalent_=na_equivalent, exact_row_count_=exact_row_count[i])
+            if alternatives[i] is not None:
+                meaning += f" Records listed in '{os.path.basename(alternatives[i]['file'])}' were accepted in place of gold records with the same {', '.join(map(str, alternatives[i]['group_by'])) or 'position in the answer'}."
         else:
             pre_score, errors, meaning = csv_score(df1, df2, specified_columns_=specified_columns[i], ignore_order_=ignore_order[i], thresholds_=resolved_thresholds)
         output.append(pre_score)

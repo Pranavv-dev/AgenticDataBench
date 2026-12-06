@@ -183,7 +183,8 @@ def compare_json(
     gold_file_name: str = 'result.json',
     thresholds: dict[str, Any] | None = None,
     matched_keys: list[str] | None = None,
-    ordered_lists: bool | list[str] = False
+    ordered_lists: bool | list[str] = False,
+    exact_list_length: bool = False
 ) -> Dict[str, Any]:
     """
     Compare JSON files with hierarchical threshold configuration.
@@ -205,6 +206,11 @@ def compare_json(
             (e.g. ['explained_variance_ratio'] or ['pca_results.explained_variance_ratio'])
             to do so only for those fields. Use it wherever the position carries meaning:
             per-component, per-fold or per-class arrays, matrices.
+        exact_list_length: Only used with matched_keys. Pass True to require that a list of
+            records has exactly as many items in the output as in the gold file; otherwise every
+            field of that list scores 0. By default output items that match no gold item are
+            ignored, so an answer padded with records outside the requested scope (a region that
+            does not belong, more than the requested top N) still passes.
 
     Returns:
         dict: {'score': float, 'errors': list[str]}
@@ -232,7 +238,7 @@ def compare_json(
     """
     if isinstance(gold_file_name, (list, tuple)):
         # Several acceptable complete answers: keep the best-scoring one.
-        results = [compare_json(output_file_name, gold, thresholds, matched_keys, ordered_lists) for gold in gold_file_name]
+        results = [compare_json(output_file_name, gold, thresholds, matched_keys, ordered_lists, exact_list_length) for gold in gold_file_name]
         return max(results, key=lambda result: result['score']) if results else {
             'score': 0.0, 'errors': ['No gold file given'], 'meaning': 'No gold file given',
             'output_data': None, 'gold_data': None}
@@ -589,6 +595,12 @@ def compare_json(
             if not matched_keys:
                 logging.warning(f"{obj_path}: both output and gold are lists but no matched_keys provided, cannot compare these lists")
                 return
+            if exact_list_length and len(output_obj) != len(gold_obj):
+                # Same number of fields as a full comparison would score, all of them failed.
+                fields_per_item = count_nested_fields(threshold_obj) if threshold_obj else 0
+                scores.extend([0.0] * max(len(gold_obj) * fields_per_item, 1))
+                errors.append((0.0, f"{obj_path or 'document'}: the output list has {len(output_obj)} items but exactly {len(gold_obj)} are expected"))
+                return
             # Throttle repeated warnings by pattern (strip item details)
             _warn_pattern_counts = {}
             _WARN_LIMIT = 5
@@ -779,7 +791,7 @@ def compare_json(
 
     # Check if comparing lists with matched_keys
     if matched_keys:
-        meaning += f" (list comparison with keys: {matched_keys})"
+        meaning += f" (list comparison with keys: {matched_keys}{', exact list length' if exact_list_length else ''})"
 
     meaning += ", evaluating "
 

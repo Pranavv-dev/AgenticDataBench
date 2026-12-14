@@ -31,9 +31,11 @@ This branch is the original side of the parity experiment for the Harbor adapter
 ([harbor-index/adapters#53](https://github.com/harbor-index/adapters/pull/53)). It is
 upstream at `078b4f4` plus:
 
-- `5f8c229`: the agent's chart `.npy` is loaded without running code from it. The adapter's
-  grader has the same change; otherwise both sides grade with upstream's metrics at
-  `078b4f4`, unchanged.
+- `5f8c229`: the agent's chart `.npy` is loaded without running code from it.
+- `f29b8c8`: in `compare_csv`'s row-matched comparison (`key_columns`), an infinity matches
+  only the same infinity; upstream's tolerance check let `inf` match any gold number.
+  The adapter's grader has both changes; otherwise both sides grade with upstream's
+  metrics at `078b4f4`, unchanged.
 - `6cb2008`: the testbed runs again (Debian archive mirror; `evaluate.py` no longer needs the
   `steps` field that the Claude Code runner doesn't write). Its fallback for a task without
   `post_process_func` never runs here: every chart task has the field.

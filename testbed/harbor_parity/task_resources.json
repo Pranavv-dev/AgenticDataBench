@@ -371,6 +371,14 @@
   "cpus": 2,
   "memory_mb": 4096
  },
+ "loan_model_13": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "loan_model_14": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
  "loan_model_18": {
   "cpus": 2,
   "memory_mb": 4096
@@ -396,10 +404,6 @@
   "memory_mb": 8192
  },
  "loan_risk_14": {
-  "cpus": 2,
-  "memory_mb": 8192
- },
- "loan_risk_15": {
   "cpus": 2,
   "memory_mb": 8192
  },
@@ -528,6 +532,10 @@
   "memory_mb": 4096
  },
  "real_estate_16": {
+  "cpus": 2,
+  "memory_mb": 4096
+ },
+ "real_estate_17": {
   "cpus": 2,
   "memory_mb": 4096
  },

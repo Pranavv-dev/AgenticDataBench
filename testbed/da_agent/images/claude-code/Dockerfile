@@ -20,7 +20,7 @@ RUN sed -i 's|http://deb.debian.org|http://archive.debian.org|g' /etc/apt/source
     && rm -rf /var/lib/apt/lists/*
 
 # Upstream's package list, pinned to the versions the adapter's image installs
-# (current at upstream's last commit, 2026-10-13).
+# (current on 2026-10-13, the date of e81dda8).
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
 

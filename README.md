@@ -25,20 +25,28 @@ The benchmark spans 15 domains, including real B2B fintech use cases, and is str
 
 AgenticDataBench enables detailed evaluation of data agents, offering both overall accuracy and fine-grained, skill-level performance insights.
 
-## Harbor parity (branch `harbor-adapter`)
+## Harbor parity (branch `harbor-adapter-078b4f4`)
 
 This branch is the original side of the parity experiment for the Harbor adapter
 ([harbor-index/adapters#53](https://github.com/harbor-index/adapters/pull/53)). It is
-upstream at `e81dda8` plus:
+upstream at `078b4f4` plus:
 
-- `9ced93d`, `f611c43`: grader fixes (three bugs that capped correct answers below full
-  marks; the agent's chart `.npy` is loaded without running code from it). The adapter's
-  grader has the same changes.
-- `c8740ce`: the testbed runs again (Debian archive mirror, chart helper, evaluator crash).
-- `7debe34`, `dfe70d4`, `d06941b`: Claude Code starts exactly as Harbor 0.27.0's
+- `5f8c229`: the agent's chart `.npy` is loaded without running code from it. The adapter's
+  grader has the same change; otherwise both sides grade with upstream's metrics at
+  `078b4f4`, unchanged.
+- `6cb2008`: the testbed runs again (Debian archive mirror; `evaluate.py` no longer needs the
+  `steps` field that the Claude Code runner doesn't write). Its fallback for a task without
+  `post_process_func` never runs here: every chart task has the field.
+- `b7743f4`, `b2a8ef9`, `21732c2`: Claude Code starts exactly as Harbor 0.27.0's
   `claude-code` agent does, in the adapter's task image.
-- `98ce2ad`, and the per-task CPU and memory limits: the chart helper and the container
-  limits match the adapter's.
+- `8c16d2a`, and the per-task CPU and memory limits (`bcef5f2`): the chart helper and the
+  container limits match the adapter's.
+- `harbor_parity/parity_tasks.txt`: the adapter's 50-task parity split (`--split parity`,
+  seed 0) of its 231 tasks at `078b4f4`; `harbor_parity/task_resources.json`: the CPU and
+  memory limits of those 231 tasks.
+
+The `harbor-adapter` branch is the same setup on upstream `e81dda8`, with the grader fixes
+that upstream has since made itself.
 
 Run the parity subset from `testbed/`, with the same `ANTHROPIC_API_KEY` /
 `ANTHROPIC_BASE_URL` as the Harbor side:

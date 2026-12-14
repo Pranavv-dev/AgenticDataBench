@@ -1,2 +1,6 @@
 .DS_Store
 testbed/datasets
+__pycache__/
+*.pyc
+testbed/logs/
+testbed/output/

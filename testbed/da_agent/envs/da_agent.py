@@ -144,8 +144,9 @@ class DA_Agent_Env(gym.Env):
         if "post_process_func" in task_config:
             self.post_process_func = [post_process_f for post_process_f in task_config["post_process_func"] if post_process_f]
         else:
-            # tasks/dev.jsonl no longer carries post_process_func; chart outputs are the
-            # first argument of each compare_image check (same list as the earlier dev.jsonl).
+            # Fallback for a task without post_process_func: chart outputs are the first
+            # argument of each compare_image check. At 078b4f4 it never runs: dev.jsonl
+            # gives post_process_func for 57 tasks, every chart task among them.
             eval_funcs = task_config["eval_func"] if isinstance(task_config["eval_func"], list) else [task_config["eval_func"]]
             images = [m.group(1) for f in eval_funcs
                       if (m := re.match(r"\s*compare_image\(\s*(?:output_file_name\s*=\s*)?['\"]([^'\"]+)['\"]", f))]

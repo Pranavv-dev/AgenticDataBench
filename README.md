@@ -54,10 +54,16 @@ Run the parity subset from `testbed/`, with the same `ANTHROPIC_API_KEY` /
 
 ```bash
 docker build -t claude-code da_agent/images/claude-code
-python run.py --agent claude-code --model claude-haiku-4-5 --suffix parity \
+# Grade with the Harbor verifier's pinned packages (Python 3.10, as in the task image):
+python3.10 -m venv .venv-grader
+.venv-grader/bin/pip install -r <harbor adapters repo>/src/agenticdatabench/src/agenticdatabench/task-template/environment/requirements-verifier.txt
+# One run. Give each run its own --suffix and --output_dir: run.py reuses an existing experiment
+# with the same suffix and skips the tasks it has already finished.
+python run.py --agent claude-code --model claude-haiku-4-5 --suffix parity-r1 --output_dir output/parity-r1 \
   --example_names "$(paste -sd, harbor_parity/parity_tasks.txt)" \
   --resource_limits harbor_parity/task_resources.json
-python evaluate.py --output_dir output/<experiment id>
+.venv-grader/bin/python evaluate.py --output_dir output/parity-r1/claude-code-parity-r1-<id> --result_dir results/parity-r1
+# evaluate.py averages over the tasks that have a result: check that it prints "Number of results: 50".
 ```
 
 Checks (no model calls): `uvx --from harbor==0.27.0 python harbor_parity/test_identical_launch.py`

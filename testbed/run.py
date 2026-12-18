@@ -315,6 +315,12 @@ def test(
                             "result": result_output,"result_files": result_files, **trajectory}
             with open(os.path.join(output_dir, "dabench/result.json"), "w") as f:
                 json.dump(dabench_result, f, indent=2)
+            # Claude Code's whole output (stdout and stderr, non-JSON lines included),
+            # so a failed run can be checked for a model API error the way Harbor's
+            # claude-code agent checks it (harbor_parity/api_errors.py).
+            if getattr(agent, "raw_output", None) is not None:
+                with open(os.path.join(output_dir, "dabench/agent_output.txt"), "w") as f:
+                    f.write(agent.raw_output)
 
             if args.agent == 'smolagents':
                 nb = generate_ipynb(trajectory["trajectory"])

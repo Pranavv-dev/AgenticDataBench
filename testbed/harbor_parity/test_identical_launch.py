@@ -3,7 +3,7 @@
 Run from testbed/ (fake credentials only; nothing is executed):
   uvx --from harbor==0.27.0 python harbor_parity/test_identical_launch.py
 
-It instantiates Harbor's own ClaudeCode agent (claude-haiku-4-5, Claude Code
+It instantiates Harbor's own ClaudeCode agent (deepseek-v4.1-flash or claude-haiku-4-5, Claude Code
 2.1.311) with a recording environment that answers like the Harbor adapter's
 task image before the agent is installed, runs its setup() and run(), and
 checks, for each way of passing credentials:
@@ -55,6 +55,8 @@ UUID_RE = re.compile(r"(claude_code_instruction_|CLAUDE_CODE_INSTRUCTION_)[0-9a-
 KEY = "sk-ant-api03-FAKEKEY0123456789abcdef"
 TOKEN = "sk-ant-oat01-FAKETOKEN0123456789abcdef"
 SCENARIOS = [
+    {"name": "parity: deepseek-v4.1-flash through the proxy", "model": "deepseek-v4.1-flash",
+     "env": {"ANTHROPIC_API_KEY": KEY, "ANTHROPIC_BASE_URL": "https://proxy.example.com"}},
     {"name": "parity key + proxy URL", "model": "claude-haiku-4-5",
      "env": {"ANTHROPIC_API_KEY": KEY, "ANTHROPIC_BASE_URL": "https://proxy.example.com/anthropic/"}},
     {"name": "parity key + proxy URL, provider prefix", "model": "anthropic/claude-haiku-4-5",

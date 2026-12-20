@@ -387,10 +387,6 @@
   "cpus": 2,
   "memory_mb": 4096
  },
- "loan_risk_1": {
-  "cpus": 2,
-  "memory_mb": 16384
- },
  "loan_risk_10": {
   "cpus": 2,
   "memory_mb": 4096

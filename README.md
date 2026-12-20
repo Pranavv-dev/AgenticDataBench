@@ -60,7 +60,7 @@ python3.10 -m venv .venv-grader
 .venv-grader/bin/pip install -r <harbor adapters repo>/src/agenticdatabench/src/agenticdatabench/task-template/environment/requirements-verifier.txt
 # One run. Give each run its own --suffix and --output_dir: run.py reuses an existing experiment
 # with the same suffix and skips the tasks it has already finished.
-python run.py --agent claude-code --model claude-haiku-4-5 --suffix parity-r1 --output_dir output/parity-r1 \
+python run.py --agent claude-code --model deepseek-v4.1-flash --suffix parity-r1 --output_dir output/parity-r1 \
   --example_names "$(paste -sd, harbor_parity/parity_tasks.txt)" \
   --resource_limits harbor_parity/task_resources.json
 .venv-grader/bin/python evaluate.py --output_dir output/parity-r1/claude-code-parity-r1-<id> --result_dir results/parity-r1

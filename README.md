@@ -25,30 +25,30 @@ The benchmark spans 15 domains, including real B2B fintech use cases, and is str
 
 AgenticDataBench enables detailed evaluation of data agents, offering both overall accuracy and fine-grained, skill-level performance insights.
 
-## Harbor parity (branch `harbor-adapter-078b4f4`)
+## Harbor parity (branch `harbor-adapter-7587cd6`)
 
 This branch is the original side of the parity experiment for the Harbor adapter
 ([harbor-index/adapters#53](https://github.com/harbor-index/adapters/pull/53)). It is
-upstream at `078b4f4` plus:
+upstream at `7587cd6` (v1.2.1) plus:
 
-- `5f8c229`: the agent's chart `.npy` is loaded without running code from it.
-- `f29b8c8`: in `compare_csv`'s row-matched comparison (`key_columns`), an infinity matches
-  only the same infinity; upstream's tolerance check let `inf` match any gold number.
-  The adapter's grader has both changes; otherwise both sides grade with upstream's
-  metrics at `078b4f4`, unchanged.
-- `6cb2008`: the testbed runs again (Debian archive mirror; `evaluate.py` no longer needs the
+- `50d3cfe`: the agent's chart `.npy` is loaded without running code from it.
+- `dc37daa`, `6e4b26d`: a chart check grades the chart file the task asks for, and a chart
+  file that is missing or can't be read scores 0 on that check.
+  The adapter's grader has the same changes; otherwise both sides grade with upstream's
+  metrics and evaluator at `7587cd6`, unchanged.
+- `9423de4`: the testbed runs again (Debian archive mirror; `evaluate.py` no longer needs the
   `steps` field that the Claude Code runner doesn't write). Its fallback for a task without
   `post_process_func` never runs here: every chart task has the field.
-- `b7743f4`, `b2a8ef9`, `21732c2`: Claude Code starts exactly as Harbor 0.27.0's
+- `0117f12`, `186107c`, `53d9007`: Claude Code starts exactly as Harbor 0.27.0's
   `claude-code` agent does, in the adapter's task image.
-- `8c16d2a`, and the per-task CPU and memory limits (`bcef5f2`): the chart helper and the
+- `1ff21c9`, and the per-task CPU and memory limits (`4989bdc`): the chart helper and the
   container limits match the adapter's.
 - `harbor_parity/parity_tasks.txt`: the adapter's 50-task parity split (`--split parity`,
-  seed 0) of its 231 tasks at `078b4f4`; `harbor_parity/task_resources.json`: the CPU and
-  memory limits of those 231 tasks.
+  seed 0); `harbor_parity/task_resources.json`: the CPU and memory limits of the adapter's
+  tasks. Tasks and gold files are the same at `078b4f4` and `7587cd6`.
 
-The `harbor-adapter` branch is the same setup on upstream `e81dda8`, with the grader fixes
-that upstream has since made itself.
+The `harbor-adapter-078b4f4` branch is this setup on upstream `078b4f4`, and the
+`harbor-adapter` branch on upstream `e81dda8`.
 
 Run the parity subset from `testbed/`, with the same `ANTHROPIC_API_KEY` /
 `ANTHROPIC_BASE_URL` as the Harbor side:
